@@ -1,0 +1,40 @@
+# Private footage and labels (never commit)
+/data/
+
+# Any video, wherever it lands
+*.[Mm][Oo][Vv]
+*.[Mm][Pp]4
+*.[Mm]4[Vv]
+
+# Model weights and training output
+/models/
+*.pt
+*.onnx
+*.mlpackage/
+*.mlmodel
+runs/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Xcode
+xcuserdata/
+DerivedData/
+build/
+
+# macOS
+.DS_Store
+
+# Planning docs: private, versioned in their own local repo
+/docs/
