@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "processing": {
+    "target_fps": 30,
+    "min_fps": 20
+  }
+}
