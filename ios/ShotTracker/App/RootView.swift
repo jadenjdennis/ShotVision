@@ -11,6 +11,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
+            Theme.ground.ignoresSafeArea()
             if !hasOnboarded {
                 OnboardingView {
                     hasOnboarded = true
@@ -28,6 +29,8 @@ struct RootView: View {
                 }
             }
         }
+        .preferredColorScheme(.light)
+        .tint(Theme.ink)
     }
 
     private var insights: Insights {

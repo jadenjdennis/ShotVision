@@ -10,43 +10,33 @@ struct ResultsView: View {
     private var shots: [(zone: String, result: String)] { session.shots.map { ($0.zone, $0.result) } }
 
     var body: some View {
-        HStack(spacing: 0) {
-            List {
-                row("Total", Stats(shots))
-                ForEach(Zone.allCases, id: \.self) { zone in
-                    let stats = Stats(shots, zone: zone)
-                    if zone != .unknown || stats.attempts > 0 { row(zone.title, stats) }
-                }
-                if let video = session.videoFile {
-                    Button("Watch video", systemImage: "play.circle") { playback = Playback(video, at: 0) }
-                }
-                if !session.shots.isEmpty {
-                    Section("Shots") {
-                        let ordered = session.shots.sorted { $0.releaseTime < $1.releaseTime }
-                        ForEach(Array(ordered.enumerated()), id: \.offset) { number, shot in
-                            Button {
-                                // Start a little before the release.
-                                if let video = session.videoFile {
-                                    playback = Playback(video, at: max(shot.releaseTime - 2, 0))
-                                }
-                            } label: {
-                                LabeledContent("\(number + 1). \(time(shot.releaseTime))") {
-                                    Text("\(shot.result == ShotResult.make.rawValue ? "Make" : "Miss") · "
-                                         + (Zone(rawValue: shot.zone)?.title ?? shot.zone))
-                                }
-                            }
-                            .disabled(session.videoFile == nil)
-                        }
+        HStack(spacing: 16) {
+            ScrollView {
+                VStack(spacing: 12) {
+                    total
+                    zones
+                    if let video = session.videoFile {
+                        Button("Watch video", systemImage: "play.fill") { playback = Playback(video, at: 0) }
+                            .buttonStyle(PrimaryButtonStyle())
+                    }
+                    if !session.shots.isEmpty { shotList }
+                    if session.videoFile != nil {
+                        Button("Delete video, keep stats", role: .destructive) { confirmingDelete = true }
+                            .buttonStyle(SecondaryButtonStyle())
                     }
                 }
-                if session.videoFile != nil {
-                    Button("Delete video, keep stats", role: .destructive) { confirmingDelete = true }
-                }
+                .padding(4)
             }
-            .frame(maxWidth: 320)
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: 340)
             ShotChart(court: CourtType(rawValue: session.courtType) ?? .highSchool, shots: session.shots)
-                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .card()
+                .padding(.vertical, 4)
         }
+        .padding(.horizontal, 16)
+        .background(Theme.ground.ignoresSafeArea())
+        .foregroundStyle(Theme.ink)
         .navigationTitle(session.date.formatted(date: .abbreviated, time: .shortened))
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $playback) { PlayerView(playback: $0) }
@@ -62,8 +52,69 @@ struct ResultsView: View {
         Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
     }
 
-    private func row(_ title: String, _ stats: Stats) -> some View {
-        LabeledContent(title) { Text(stats.summary).monospacedDigit() }
+    private var total: some View {
+        let stats = Stats(shots)
+        return VStack(alignment: .leading, spacing: 2) {
+            BigPercentage(value: stats.percentage)
+            Text("\(stats.makes) of \(stats.attempts) total").font(.subheadline).opacity(0.85)
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.hero, in: .rect(cornerRadius: Theme.radius))
+    }
+
+    private var zones: some View {
+        HStack(spacing: 8) {
+            ForEach(Zone.allCases, id: \.self) { zone in
+                let stats = Stats(shots, zone: zone)
+                if zone != .unknown || stats.attempts > 0 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(zone.title).font(.caption).foregroundStyle(Theme.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Text(stats.percentage.map { "\($0)%" } ?? "–").font(.title3.bold())
+                        Text("\(stats.makes)/\(stats.attempts)").font(.caption).foregroundStyle(Theme.secondary)
+                        ProgressView(value: Double(stats.percentage ?? 0), total: 100).tint(Theme.accent)
+                    }
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card(padding: 10)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    private var shotList: some View {
+        let ordered = session.shots.sorted { $0.releaseTime < $1.releaseTime }
+        return LazyVStack(spacing: 0) {
+            ForEach(Array(ordered.enumerated()), id: \.offset) { number, shot in
+                let made = shot.result == ShotResult.make.rawValue
+                Button {
+                    // Start a little before the release.
+                    if let video = session.videoFile {
+                        playback = Playback(video, at: max(shot.releaseTime - 2, 0))
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: made ? "checkmark" : "xmark")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(made ? Theme.make : Theme.miss)
+                            .frame(width: 32, height: 32)
+                            .background(Theme.ground, in: .circle)
+                        Text("\(number + 1). \(time(shot.releaseTime))").monospacedDigit()
+                        Spacer()
+                        Text("\(made ? "Make" : "Miss") · " + (Zone(rawValue: shot.zone)?.title ?? shot.zone))
+                            .font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                    .frame(minHeight: 48)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.videoFile == nil)
+            }
+        }
+        .card(padding: 12)
     }
 }
 
@@ -118,26 +169,26 @@ struct ShotChart: View {
                 if closed { p.closeSubpath() }
                 return p
             }
-            let lines = GraphicsContext.Shading.color(.secondary)
+            let lines = GraphicsContext.Shading.color(Theme.ink.opacity(0.28))
             context.stroke(path([CGPoint(x: -halfWidth, y: top), CGPoint(x: halfWidth, y: top)]), with: lines)
             context.stroke(path(CourtGeometry.paintCorners(court), closed: true), with: lines)
             context.stroke(path(CourtGeometry.threePointLine(court)), with: lines)
             let rim = at(0, 0), r = 0.75 * scale
             context.stroke(Path(ellipseIn: CGRect(x: rim.x - r, y: rim.y - r, width: 2 * r, height: 2 * r)),
-                           with: .color(.orange), lineWidth: 2)
+                           with: .color(Theme.accent), lineWidth: 2)
             for shot in shots {
                 guard let x = shot.courtX, let y = shot.courtY else { continue }
                 let p = at(x, y)
                 if shot.result == ShotResult.make.rawValue {
                     context.fill(Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)),
-                                 with: .color(.green))
+                                 with: .color(Theme.make))
                 } else {
                     var cross = Path()
                     cross.move(to: CGPoint(x: p.x - 5, y: p.y - 5))
                     cross.addLine(to: CGPoint(x: p.x + 5, y: p.y + 5))
                     cross.move(to: CGPoint(x: p.x + 5, y: p.y - 5))
                     cross.addLine(to: CGPoint(x: p.x - 5, y: p.y + 5))
-                    context.stroke(cross, with: .color(.red), lineWidth: 2)
+                    context.stroke(cross, with: .color(Theme.miss), lineWidth: 2)
                 }
             }
         }

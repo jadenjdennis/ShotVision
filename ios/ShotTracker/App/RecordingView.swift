@@ -48,33 +48,40 @@ struct RecordingView: View {
             .ignoresSafeArea()
             VStack {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 0) {
                         Text("\(live.shots.filter { $0.result == .make }.count)/\(live.shots.count)")
-                            .font(.system(size: 44, weight: .bold)).monospacedDigit()
+                            .font(.system(size: 44, weight: .bold)).tracking(-1).monospacedDigit()
                         if let last = live.shots.last {
                             Text("\(last.result == .make ? "Make" : "Miss") · \(last.zone.title)")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(last.result == .make ? Theme.make : Theme.miss)
                         }
                     }
+                    .card(padding: 14)
                     Spacer()
-                    VStack(alignment: .trailing) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Label(Duration.seconds(live.elapsed).formatted(.time(pattern: .minuteSecond)),
                               systemImage: "record.circle")
-                            .monospacedDigit()
+                            .font(.headline).monospacedDigit()
                         Text("\(runner.detectorName) · \(Int(live.fps.rounded())) fps")
-                            .font(.caption2).opacity(0.6)
+                            .font(.caption2).foregroundStyle(Theme.secondary)
                     }
+                    .card(padding: 12)
                 }
                 Spacer()
                 // Low on the screen, so it never covers the backboard or the shooter.
                 ForEach([live.warning, live.thermal].compactMap { $0 }, id: \.self) { message in
-                    Text(message).padding(8).background(.orange, in: .rect(cornerRadius: 8))
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .card(padding: 12)
                 }
                 Button(saving ? "Saving…" : "Stop", action: onStop)
-                    .buttonStyle(.borderedProminent).tint(.red).disabled(saving)
+                    .buttonStyle(PrimaryButtonStyle(tint: Theme.miss))
+                    .frame(maxWidth: 200)
+                    .disabled(saving)
             }
             .padding()
-            .foregroundStyle(.white)
-            .shadow(radius: 2)
+            .foregroundStyle(Theme.ink)
         }
     }
 }

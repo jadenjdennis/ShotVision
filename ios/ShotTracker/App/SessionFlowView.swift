@@ -49,26 +49,30 @@ struct SessionFlowView: View {
             CameraPreview(session: camera.session).ignoresSafeArea()
             VStack {
                 Text(error ?? "Landscape, propped and still. Fit the hoop and the whole three-point arc in frame.")
-                    .padding(8).background(.black.opacity(0.6), in: .rect(cornerRadius: 8))
+                    .font(.subheadline.weight(.medium))
+                    .card(padding: 12)
                 Spacer()
                 HStack {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.buttonStyle(SecondaryButtonStyle())
                     Spacer()
                     Picker("Court", selection: $courtType) {
                         ForEach(CourtType.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented).frame(maxWidth: 320)
+                    .padding(6)
+                    .background(Theme.card, in: .capsule)
                     Spacer()
                     Button("Calibrate") {
                         reference = frames.latest
                         frozen = reference?.image
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .fixedSize()
                     .disabled(error != nil)
                 }
             }
             .padding()
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
         }
     }
 

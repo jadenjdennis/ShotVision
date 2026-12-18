@@ -50,7 +50,7 @@ struct CalibrationView: View {
             }
             .ignoresSafeArea()
             VStack {
-                Text(prompt).padding(8).background(.black.opacity(0.6), in: .rect(cornerRadius: 8))
+                Text(prompt).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).card(padding: 12)
                 Spacer()
                 HStack {
                     Spacer()

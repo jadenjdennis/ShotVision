@@ -12,7 +12,7 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
+            Theme.ground.ignoresSafeArea()
             VStack(spacing: 8) {
                 TabView(selection: $page) {
                     welcome.tag(0)
@@ -32,7 +32,7 @@ struct OnboardingView: View {
                         HStack(spacing: 8) {
                             ForEach(0..<4) { index in
                                 Capsule()
-                                    .fill(index == page ? .white : Color(white: 0.3))
+                                    .fill(index == page ? Theme.accent : Theme.ink.opacity(0.18))
                                     .frame(width: index == page ? 20 : 8, height: 8)
                             }
                         }
@@ -49,11 +49,10 @@ struct OnboardingView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
             Button("Skip", action: onDone)
-                .font(.headline)
-                .frame(minWidth: 44, minHeight: 44)
-                .padding(.top, 12).padding(.trailing, 28)
+                .buttonStyle(SecondaryButtonStyle())
+                .padding(.top, 8).padding(.trailing, 24)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
         .onChange(of: page) { typing = false }
     }
 
@@ -76,28 +75,29 @@ struct OnboardingView: View {
     }
 
     private var welcome: some View {
-        columns(symbol: "basketball.fill", tint: .orange) {
+        columns(symbol: "basketball.fill") {
             Text("Welcome to ShotVision").font(.largeTitle.bold()).minimumScaleFactor(0.7).lineLimit(2)
             if !typing {
                 Text("It counts your makes and misses while you shoot. Everything stays on this phone.")
-                    .foregroundStyle(WelcomeStyle.secondary)
+                    .foregroundStyle(Theme.secondary)
             }
-            TextField("", text: $name, prompt: Text("Your first name").foregroundStyle(WelcomeStyle.secondary))
+            TextField("", text: $name, prompt: Text("Your first name").foregroundStyle(Theme.secondary))
                 .textContentType(.givenName)
                 .submitLabel(.continue)
                 .focused($typing)
                 .onSubmit(advance)
                 .padding(.horizontal, 16)
                 .frame(height: 48)
-                .background(WelcomeStyle.surface, in: .rect(cornerRadius: 12))
+                .background(Theme.card, in: .capsule)
+                .shadow(color: Theme.ink.opacity(0.07), radius: 10, y: 4)
                 .frame(maxWidth: 320)
         }
     }
 
     private var permission: some View {
-        columns(symbol: "camera.fill", tint: WelcomeStyle.green) {
+        columns(symbol: "camera.fill") {
             Text(camera == .authorized ? "You\u{2019}re set" : "Camera access").font(.largeTitle.bold())
-            Text(cameraMessage).foregroundStyle(WelcomeStyle.secondary)
+            Text(cameraMessage).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -110,11 +110,12 @@ struct OnboardingView: View {
     }
 
     private func step(_ symbol: String, _ title: String, _ points: [(String, String)]) -> some View {
-        columns(symbol: symbol, tint: WelcomeStyle.green) {
+        columns(symbol: symbol) {
             Text(title).font(.largeTitle.bold())
             ForEach(points, id: \.1) { icon, text in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Image(systemName: icon).foregroundStyle(WelcomeStyle.green).frame(width: 26)
+                    Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: 32, height: 32)
+                        .background(Theme.card, in: .circle)
                     Text(text).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -122,13 +123,15 @@ struct OnboardingView: View {
     }
 
     /// Large symbol on the left, words on the right: the landscape form of a setup screen.
-    private func columns(symbol: String, tint: Color,
+    private func columns(symbol: String,
                          @ViewBuilder content: () -> some View) -> some View {
         HStack(spacing: 24) {
             Image(systemName: symbol)
-                .font(.system(size: 96))
-                .foregroundStyle(tint)
-                .frame(maxWidth: 220)
+                .font(.system(size: 80))
+                .foregroundStyle(.white)
+                .frame(maxWidth: 220, maxHeight: .infinity)
+                .background(Theme.hero, in: .rect(cornerRadius: Theme.radius))
+                .padding(.bottom, 8)
                 .accessibilityHidden(true)
             // One scroll view, never two copies of the content: swapping copies when the
             // keyboard appears would destroy the focused text field and close it.
@@ -139,6 +142,6 @@ struct OnboardingView: View {
             .scrollBounceBehavior(.basedOnSize)
             .defaultScrollAnchor(.center, for: .alignment)
         }
-        .padding(.top, typing ? 0 : 32)
+        .padding(.top, typing ? 0 : 52)
     }
 }
