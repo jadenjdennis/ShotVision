@@ -85,6 +85,98 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(offset.dy, -8, accuracy: 4)
     }
 
+    func testSnapMovesNoisyTapsOntoThePaint() throws {
+        // A low camera 36 ft from the rim: court feet -> image pixels.
+        let view: (CGPoint) -> CGPoint = { p in
+            let depth = 36 - p.y
+            return CGPoint(x: 960 + 1420 * p.x / depth, y: 540 + 1420 * 1.3 / depth)
+        }
+        let rim = [-0.75, 0.75].map { CGPoint(x: 960 + 1420 * $0 / 36, y: 540 - 1420 * 8.7 / 36) }
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_32BGRA, nil, &made)
+        let buffer = try XCTUnwrap(made)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        memset(base, 80, stride * 1080)
+        func dot(_ court: CGPoint) {
+            let p = view(court)
+            for dy in -1...1 {
+                for dx in -1...1 {
+                    let x = Int(p.x) + dx, y = Int(p.y) + dy
+                    guard x >= 0, x < 1920, y >= 0, y < 1080 else { continue }
+                    memset(base + y * stride + x * 4, 220, 4)
+                }
+            }
+        }
+        for i in 0...2000 {
+            let s = Double(i) / 2000
+            dot(CGPoint(x: -6, y: -0.25 + 14 * s))
+            dot(CGPoint(x: 6, y: -0.25 + 14 * s))
+            dot(CGPoint(x: -6 + 12 * s, y: 13.75))
+            dot(CGPoint(x: 6 * cos(.pi * s), y: 13.75 + 6 * sin(.pi * s)))
+        }
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+
+        let corners = [CGPoint(x: -6, y: -0.25), CGPoint(x: 6, y: -0.25),
+                       CGPoint(x: 6, y: 13.75), CGPoint(x: -6, y: 13.75)].map(view)
+        let offsets = [(7.0, -6.0), (-8, 5), (6, 7), (-7, -5)]
+        let taps = zip(corners, offsets).map { CGPoint(x: $0.x + $1.0, y: $0.y + $1.1) }
+        let snapper = LineSnapper(settings: PipelineConfig.bundled().snap, court: .highSchool)
+        let result = try XCTUnwrap(snapper.snap(buffer, paint: taps, rim: rim))
+        XCTAssertTrue(result.snapped)
+        let toCourt = try XCTUnwrap(Homography(from: result.paint,
+                                               to: CourtGeometry.paintCorners(.highSchool)))
+        for spot in [CGPoint(x: 0, y: 13.75), CGPoint(x: 0, y: 19.75), CGPoint(x: 14, y: 14)] {
+            let got = try XCTUnwrap(toCourt.project(view(spot)))
+            XCTAssertEqual(got.x, spot.x, accuracy: 1.5)
+            XCTAssertEqual(got.y, spot.y, accuracy: 1.5)
+        }
+    }
+
+    func testSnapRefusesSpeckledGround() throws {
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_32BGRA, nil, &made)
+        let buffer = try XCTUnwrap(made)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        var seed: UInt64 = 7
+        for y in Swift.stride(from: 0, to: 1080, by: 2) {
+            for x in Swift.stride(from: 0, to: 1920, by: 2) {
+                seed = seed &* 6_364_136_223_846_793_005 &+ 1
+                let grey = Int32(60 + (seed >> 57))
+                for dy in 0..<2 { memset(base + (y + dy) * stride + x * 4, grey, 8) }
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        let paint = [(723.0, 569.0), (1287, 569), (1456, 596), (554, 596)].map { CGPoint(x: $0.0, y: $0.1) }
+        let rim = [CGPoint(x: 930, y: 197), CGPoint(x: 990, y: 197)]
+        let snapper = LineSnapper(settings: PipelineConfig.bundled().snap, court: .highSchool)
+        let result = try XCTUnwrap(snapper.snap(buffer, paint: paint, rim: rim))
+        XCTAssertFalse(result.snapped)
+    }
+
+    func testWelcomeInsights() {
+        func session(_ day: Double, makes: Int, misses: Int, zone: String = "midrange") -> Insights.Session {
+            let shots = Array(repeating: (zone, "make"), count: makes)
+                + Array(repeating: (zone, "miss"), count: misses)
+            return Insights.Session(date: Date(timeIntervalSince1970: day * 86_400), shots: shots)
+        }
+        XCTAssertNil(Insights([]).last)
+        XCTAssertNil(Insights([session(1, makes: 0, misses: 0)]).last)
+        XCTAssertNil(Insights([session(1, makes: 1, misses: 1)]).change)
+        XCTAssertNil(Insights([session(1, makes: 4, misses: 0)]).bestZone)  // too few to judge
+        let insights = Insights([session(3, makes: 3, misses: 1, zone: "layup"),
+                                 session(1, makes: 2, misses: 8), session(2, makes: 4, misses: 6),
+                                 session(4, makes: 2, misses: 2, zone: "layup"),
+                                 session(5, makes: 0, misses: 0)])
+        XCTAssertEqual(insights.last?.percentage, 50)
+        XCTAssertEqual(insights.trend, [20, 40, 75, 50])
+        XCTAssertEqual(insights.change, 5)  // 50 against an average of 45
+        XCTAssertEqual(insights.bestZone?.zone, .layup)
+    }
+
     func testStatsAndCsv() {
         let stats = Stats([("3pt", "make"), ("3pt", "miss"), ("layup", "make")], zone: .three)
         XCTAssertEqual([stats.attempts, stats.makes, stats.percentage ?? -1], [2, 1, 50])

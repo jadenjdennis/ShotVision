@@ -4,14 +4,19 @@ import SwiftUI
 struct CalibrationView: View {
     let image: UIImage
     let courtType: CourtType
+    /// The frame behind `image`, searched for court paint.
+    let buffer: CVPixelBuffer
+    let snapSettings: PipelineConfig.SnapSettings
     let onRetake: () -> Void
     let onDone: (Calibration) -> Void
 
     @State private var taps: [CGPoint] = []  // image pixels
     @State private var drag: CGPoint?  // view points
+    @State private var fitted: LineSnapper.Result?  // for the current six taps
+    @State private var useFit = true
 
-    private let names = CourtGeometry.paintCornerNames.map { "Paint: \($0)" }
-        + ["Rim: left edge", "Rim: right edge"]
+    private let names = CourtGeometry.paintCornerNames
+        + ["Rim: widest point, left", "Rim: widest point, right"]
 
     private var pixelSize: CGSize {
         CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
@@ -19,7 +24,8 @@ struct CalibrationView: View {
 
     private var calibration: Calibration? {
         guard taps.count == 6 else { return nil }
-        let value = Calibration(courtType: courtType, paint: Array(taps.prefix(4)),
+        let paint = useFit ? fitted?.paint ?? Array(taps.prefix(4)) : Array(taps.prefix(4))
+        let value = Calibration(courtType: courtType, paint: paint,
                                 rimLeft: taps[4], rimRight: taps[5])
         return value.isValid ? value : nil
     }
@@ -52,6 +58,9 @@ struct CalibrationView: View {
                         Button("Retake", systemImage: "arrow.counterclockwise", action: onRetake)
                         Button("Undo", systemImage: "arrow.uturn.backward") { _ = taps.popLast() }
                             .disabled(taps.isEmpty)
+                        if fitted != nil {
+                            Toggle("Auto-correct my taps", systemImage: "wand.and.stars", isOn: $useFit)
+                        }
                         Button("Start recording", systemImage: "record.circle") {
                             if let calibration { onDone(calibration) }
                         }
@@ -70,12 +79,23 @@ struct CalibrationView: View {
             .padding()
             .foregroundStyle(.white)
         }
+        .onChange(of: taps) { fit() }
+    }
+
+    private func fit() {
+        fitted = nil
+        guard taps.count == 6 else { return }
+        fitted = LineSnapper(settings: snapSettings, court: courtType)
+            .snap(buffer, paint: Array(taps.prefix(4)), rim: Array(taps.suffix(2)))
     }
 
     private var prompt: String {
         if taps.count < 6 { return names[taps.count] + "  (left and right as seen facing the hoop)" }
-        return calibration == nil ? "Those points do not work. Undo and retry."
-                                  : "Check the arc sits on the court, then record."
+        if calibration == nil { return "Those points do not work. Undo and retry." }
+        if !useFit || fitted == nil { return "Using your taps as placed. Check the lines, then record." }
+        return fitted?.snapped == true
+            ? "Snapped to the painted lines. Check them, then record."
+            : "No paint match, so fitted from your taps. Check the lines, then record."
     }
 
     private func draw(_ context: GraphicsContext, _ fit: ImageFit) {
@@ -92,6 +112,9 @@ struct CalibrationView: View {
         paint.addLines(CourtGeometry.paintCorners(courtType).compactMap(toImage.project).map(fit.toView))
         paint.closeSubpath()
         context.stroke(paint, with: .color(.green), lineWidth: 1)
+        var circle = Path()
+        circle.addLines(CourtGeometry.freeThrowArc().compactMap(toImage.project).map(fit.toView))
+        context.stroke(circle, with: .color(.green), lineWidth: 1)
     }
 
     /// Magnified view of the point under the finger, shown away from it.

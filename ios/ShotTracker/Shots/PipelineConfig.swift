@@ -22,11 +22,21 @@ struct PipelineConfig: Decodable {
         let consecutive: Int
     }
 
+    struct SnapSettings: Decodable {
+        let samples_per_curve, solver_steps: Int
+        let search_radius_px: [Int]
+        let half_widths_px, along_px: [Double]
+        let min_contrast, outlier_px, tap_sigma_px, rim_sigma_px, rim_height_ft, focal_fraction: Double
+        let on_line_px, beside_px: Int
+        let min_support, max_move_px, max_tap_error_px: Double
+    }
+
     let court: CourtSettings
     let detector: DetectorSettings
     let tracker: TrackerSettings
     let shot: ShotSettings
     let bump: BumpSettings
+    let snap: SnapSettings
 
     static func bundled() -> PipelineConfig {
         // A missing or bad config is a build error, not something to recover from.

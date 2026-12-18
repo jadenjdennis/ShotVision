@@ -12,11 +12,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from shotvision.config import load_config
 from shotvision.court import (COURTS, PAINT_CORNER_NAMES, RIM_FROM_BASELINE_FT,
                               project)
 from shotvision.pipeline import Calibration
+from shotvision.snap import snap
 
 NAMES = [f"paint: {n}" for n in PAINT_CORNER_NAMES] + ["rim: left edge", "rim: right edge"]
+# The two "baseline" corners may be wherever the lane lines stop, e.g. at a kerb.
 
 
 def arc_points(court_type):
@@ -39,6 +42,8 @@ def main(clip, court_type, output):
     if not ok:
         sys.exit(f"cannot read {clip}")
     taps = []
+    settings = load_config()["snap"]
+    fitted_taps, fitted = None, None
     cv2.namedWindow("calibrate")
     cv2.setMouseCallback(
         "calibrate",
@@ -52,7 +57,14 @@ def main(clip, court_type, output):
         cv2.putText(view, prompt, (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 255), 2)
         data = None
         if len(taps) == 6:
-            data = {"court_type": court_type, "paint": taps[:4],
+            if fitted_taps != taps:
+                fitted_taps = list(taps)
+                fitted = snap(frame, court_type, taps[:4], taps[4:], settings)
+                if fitted:
+                    print("snapped to paint" if fitted["snapped"] else "no paint match; fitted from taps",
+                          f"(lane lines end {fitted['lane_end_ft']:.1f} ft from the free-throw line)")
+            paint = fitted["paint"] if fitted else taps[:4]
+            data = {"court_type": court_type, "paint": paint,
                     "rim_left": taps[4], "rim_right": taps[5]}
             try:
                 to_image = np.linalg.inv(Calibration.from_dict(data).to_court)

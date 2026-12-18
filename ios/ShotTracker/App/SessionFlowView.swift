@@ -22,8 +22,9 @@ struct SessionFlowView: View {
             Color.black.ignoresSafeArea()
             if let runner {
                 RecordingView(runner: runner, camera: camera, saving: saving, onStop: finish)
-            } else if let frozen {
-                CalibrationView(image: frozen, courtType: courtType,
+            } else if let frozen, let reference {
+                CalibrationView(image: frozen, courtType: courtType, buffer: reference,
+                                snapSettings: config.snap,
                                 onRetake: { self.frozen = nil }, onDone: record)
             } else {
                 placement

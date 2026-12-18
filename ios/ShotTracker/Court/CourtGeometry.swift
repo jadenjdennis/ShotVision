@@ -50,7 +50,8 @@ enum Zone: String, CaseIterable, Codable {
 enum CourtGeometry {
     static let rimFromBaseline = 5.25
     static let freeThrowFromBaseline = 19.0
-    static let paintCornerNames = ["baseline left", "baseline right", "free-throw right", "free-throw left"]
+    static let paintCornerNames = ["Left side line of the key: far end", "Right side line of the key: far end",
+                                   "Free-throw line: right end", "Free-throw line: left end"]
 
     static func paintCorners(_ court: CourtType) -> [CGPoint] {
         let half = court.paintWidth / 2
@@ -75,6 +76,14 @@ enum CourtGeometry {
     static func zone(_ court: CourtType, _ p: CGPoint, layupRadius: Double) -> Zone {
         if hypot(p.x, p.y) <= layupRadius { return .layup }
         return isThree(court, p) ? .three : .midrange
+    }
+
+    /// The half of the free-throw circle outside the key, to check the fit against paint.
+    static func freeThrowArc() -> [CGPoint] {
+        stride(from: 0.0, through: 180.0, by: 3).map { degrees in
+            let a = degrees * .pi / 180
+            return CGPoint(x: 6 * cos(a), y: freeThrowFromBaseline - rimFromBaseline + 6 * sin(a))
+        }
     }
 
     static func threePointLine(_ court: CourtType) -> [CGPoint] {

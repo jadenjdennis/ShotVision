@@ -27,6 +27,8 @@ struct RecordingView: View {
                                    with: .color(.green.opacity(0.6)), lineWidth: 1)
                     context.stroke(path(CourtGeometry.paintCorners(type), closed: true),
                                    with: .color(.green.opacity(0.6)), lineWidth: 1)
+                    context.stroke(path(CourtGeometry.freeThrowArc()),
+                                   with: .color(.green.opacity(0.6)), lineWidth: 1)
                 }
                 let rim = calibration.rim
                 var line = Path()

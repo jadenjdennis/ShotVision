@@ -31,7 +31,7 @@ app = {"PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "com.jaden
        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationLandscapeRight",
        "INFOPLIST_KEY_UIRequiresFullScreen": "YES",
-       "INFOPLIST_KEY_UIFileSharingEnabled": "YES",
+       "INFOPLIST_FILE": "Info.plist", "INFOPLIST_KEY_CFBundleDisplayName": "ShotVision",
        "INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace": "YES"}
 tests = {"PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "com.jaden.ShotTrackerTests",
          "GENERATE_INFOPLIST_FILE": "YES", "CODE_SIGN_STYLE": "Automatic",

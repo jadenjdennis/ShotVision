@@ -55,5 +55,40 @@
     "max_difference": 18.0,
     "consecutive": 3,
     "settle_s": 3.0
+  },
+  "snap": {
+    "samples_per_curve": 24,
+    "search_radius_px": [
+      24,
+      16,
+      10,
+      6,
+      4,
+      3
+    ],
+    "half_widths_px": [
+      3,
+      5,
+      8
+    ],
+    "min_contrast": 18,
+    "outlier_px": 4,
+    "tap_sigma_px": 30,
+    "solver_steps": 8,
+    "on_line_px": 3,
+    "min_support": 0.2,
+    "max_move_px": 60,
+    "rim_sigma_px": 4,
+    "focal_fraction": 0.74,
+    "rim_height_ft": 10.0,
+    "max_tap_error_px": 60,
+    "along_px": [
+      -4,
+      -2,
+      0,
+      2,
+      4
+    ],
+    "beside_px": 14
   }
 }

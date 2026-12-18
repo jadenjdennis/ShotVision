@@ -38,3 +38,7 @@ build/
 
 # Planning docs: private, versioned in their own local repo
 /docs/
+
+# Design references and files copied off the phone (never commit)
+/designinspo/
+session_*

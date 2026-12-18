@@ -4,7 +4,8 @@ import SwiftUI
 struct HistoryView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \SessionRecord.date, order: .reverse) private var sessions: [SessionRecord]
-    @State private var recording = false
+    @Binding var recording: Bool
+    let onGuide: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -32,8 +33,9 @@ struct HistoryView: View {
                                            description: Text("Prop the phone up and start one."))
                 }
             }
-            .navigationTitle("Shot Tracker")
+            .navigationTitle("ShotVision")
             .toolbar {
+                Button("How it works", systemImage: "questionmark.circle", action: onGuide)
                 Button("New session", systemImage: "plus") { recording = true }
             }
             .fullScreenCover(isPresented: $recording) { SessionFlowView() }
