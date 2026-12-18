@@ -1,7 +1,59 @@
 {
-  "version": 1,
+  "version": 2,
   "processing": {
     "target_fps": 30,
     "min_fps": 20
+  },
+  "court": {
+    "layup_radius_ft": 6.0,
+    "line_flag_ft": 0.75
+  },
+  "detector": {
+    "min_confidence": 0.25,
+    "hsv_low": [
+      4,
+      110,
+      70
+    ],
+    "hsv_high": [
+      22,
+      255,
+      255
+    ],
+    "min_radius_rim_widths": 0.1,
+    "max_radius_rim_widths": 0.55,
+    "min_circularity": 0.55,
+    "motion_threshold": 18
+  },
+  "tracker": {
+    "max_gap_s": 0.5,
+    "gate_rim_widths": 1.5,
+    "gate_speed_rim_widths_per_s": 6.0,
+    "process_noise": 4000.0,
+    "measurement_noise": 9.0
+  },
+  "shot": {
+    "zone_half_width_rim_widths": 2.0,
+    "zone_above_rim_widths": 2.5,
+    "rise_from_below_rim_widths": 0.75,
+    "rise_window_s": 2.0,
+    "make_span_fraction": 0.85,
+    "net_half_width_rim_widths": 0.75,
+    "resolve_below_rim_widths": 0.9,
+    "attempt_timeout_s": 2.5,
+    "cooldown_s": 0.8,
+    "hand_distance_rim_widths": 1.2,
+    "release_lookback_s": 2.5
+  },
+  "eval": {
+    "match_window_s": 1.5,
+    "gate": 0.85,
+    "max_false_per_100": 5
+  },
+  "bump": {
+    "check_interval_s": 1.0,
+    "max_difference": 18.0,
+    "consecutive": 3,
+    "settle_s": 3.0
   }
 }
