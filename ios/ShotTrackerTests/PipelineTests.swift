@@ -1,4 +1,5 @@
 import CoreVideo
+import SwiftData
 import XCTest
 @testable import ShotTracker
 
@@ -175,6 +176,33 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(insights.trend, [20, 40, 75, 50])
         XCTAssertEqual(insights.change, 5)  // 50 against an average of 45
         XCTAssertEqual(insights.bestZone?.zone, .layup)
+    }
+
+    @MainActor
+    func testCleanupKeepsSessionsWithShotsAndClearAllRemovesFiles() throws {
+        let container = try ModelContainer(for: SessionRecord.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let empty = SessionRecord(courtType: .nba, calibration: Data(), videoFile: nil)
+        let played = SessionRecord(courtType: .college, calibration: Data(), videoFile: nil)
+        context.insert(empty)
+        context.insert(played)
+        played.shots = [ShotRecord(ShotEvent(releaseTime: 1, resolvedTime: 2, result: .miss,
+                                             confidence: 1, feet: nil))]
+        try context.save()
+        Cleanup.removeEmptySessions(context)
+        var left = try context.fetch(FetchDescriptor<SessionRecord>())
+        XCTAssertEqual(left.map(\.courtType), [CourtType.college.rawValue])
+
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["session_a.mov", "session_a.shots.csv", "notes.txt"] {
+            try Data().write(to: folder.appending(path: name))
+        }
+        Cleanup.removeAll(context, folder: folder)
+        left = try context.fetch(FetchDescriptor<SessionRecord>())
+        XCTAssertTrue(left.isEmpty)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path()), ["notes.txt"])
     }
 
     func testStatsAndCsv() {

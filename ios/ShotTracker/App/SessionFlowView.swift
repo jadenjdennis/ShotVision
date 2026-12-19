@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Placement -> calibration -> recording.
+/// Turn the phone -> placement -> calibration -> recording.
 struct SessionFlowView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -14,10 +14,39 @@ struct SessionFlowView: View {
     @State private var runner: SessionRunner?
     @State private var error: String?
     @State private var saving = false
+    @State private var sideways = false
+    @State private var nothingDetected = false
 
     private let config = PipelineConfig.bundled()
 
     var body: some View {
+        GeometryReader { geometry in
+            Group {
+                if sideways {
+                    cameraScreens
+                } else {
+                    RotatePrompt(onTurn: turn, onCancel: { dismiss() })
+                }
+            }
+            .onChange(of: geometry.size.width > geometry.size.height, initial: true) { _, wide in
+                if wide && !sideways { turn() }
+            }
+        }
+        .onAppear { Orientation.permit([.portrait, .landscapeRight]) }
+        .onDisappear { Orientation.set(.portrait) }
+        .alert("No shots detected", isPresented: $nothingDetected) {
+            Button("OK") { dismiss() }
+        } message: {
+            Text("This session was not saved to your list. Its video is still in the Files app.")
+        }
+    }
+
+    private func turn() {
+        sideways = true
+        Orientation.set(.landscapeRight)
+    }
+
+    private var cameraScreens: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let runner {
@@ -102,6 +131,10 @@ struct SessionFlowView: View {
             let calibration = (try? JSONEncoder().encode(used)) ?? Data()
             try? SessionFiles.writeSidecars(videoName: name, calibration: calibration, shots: shots)
             if videoSaved { SessionFiles.excludeFromBackup(name) }
+            guard !shots.isEmpty else {
+                nothingDetected = true
+                return
+            }
             let session = SessionRecord(courtType: used.courtType,
                                         calibration: calibration, videoFile: videoSaved ? name : nil)
             context.insert(session)

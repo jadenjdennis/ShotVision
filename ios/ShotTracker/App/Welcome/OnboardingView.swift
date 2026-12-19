@@ -122,16 +122,15 @@ struct OnboardingView: View {
         }
     }
 
-    /// Large symbol on the left, words on the right: the landscape form of a setup screen.
+    /// Large symbol above, words below.
     private func columns(symbol: String,
                          @ViewBuilder content: () -> some View) -> some View {
-        HStack(spacing: 24) {
+        VStack(spacing: 24) {
             Image(systemName: symbol)
                 .font(.system(size: 80))
                 .foregroundStyle(.white)
-                .frame(maxWidth: 220, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: typing ? 100 : 260)
                 .background(Theme.hero, in: .rect(cornerRadius: Theme.radius))
-                .padding(.bottom, 8)
                 .accessibilityHidden(true)
             // One scroll view, never two copies of the content: swapping copies when the
             // keyboard appears would destroy the focused text field and close it.
@@ -140,8 +139,7 @@ struct OnboardingView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .defaultScrollAnchor(.center, for: .alignment)
         }
-        .padding(.top, typing ? 0 : 52)
+        .padding(.top, 64)
     }
 }

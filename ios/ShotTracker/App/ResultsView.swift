@@ -10,31 +10,27 @@ struct ResultsView: View {
     private var shots: [(zone: String, result: String)] { session.shots.map { ($0.zone, $0.result) } }
 
     var body: some View {
-        HStack(spacing: 16) {
-            ScrollView {
-                VStack(spacing: 12) {
-                    total
-                    zones
-                    if let video = session.videoFile {
-                        Button("Watch video", systemImage: "play.fill") { playback = Playback(video, at: 0) }
-                            .buttonStyle(PrimaryButtonStyle())
-                    }
-                    if !session.shots.isEmpty { shotList }
-                    if session.videoFile != nil {
-                        Button("Delete video, keep stats", role: .destructive) { confirmingDelete = true }
-                            .buttonStyle(SecondaryButtonStyle())
-                    }
+        ScrollView {
+            VStack(spacing: 12) {
+                total
+                zones
+                ShotChart(court: CourtType(rawValue: session.courtType) ?? .highSchool, shots: session.shots)
+                    .aspectRatio(50.0 / 40.0, contentMode: .fit)
+                    .card()
+                if let video = session.videoFile {
+                    Button("Watch video", systemImage: "play.fill") { playback = Playback(video, at: 0) }
+                        .buttonStyle(PrimaryButtonStyle())
                 }
-                .padding(4)
+                if !session.shots.isEmpty { shotList }
+                if session.videoFile != nil {
+                    Button("Delete video, keep stats", role: .destructive) { confirmingDelete = true }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
             }
-            .scrollIndicators(.hidden)
-            .frame(maxWidth: 340)
-            ShotChart(court: CourtType(rawValue: session.courtType) ?? .highSchool, shots: session.shots)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .card()
-                .padding(.vertical, 4)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 16)
+        .scrollIndicators(.hidden)
         .background(Theme.ground.ignoresSafeArea())
         .foregroundStyle(Theme.ink)
         .navigationTitle(session.date.formatted(date: .abbreviated, time: .shortened))
@@ -142,12 +138,16 @@ struct PlayerView: View {
                 Button("Done") { dismiss() }.buttonStyle(.borderedProminent).padding()
             }
             .onAppear {
+                Orientation.permit([.portrait, .landscapeRight, .landscapeLeft])
                 player.replaceCurrentItem(with: AVPlayerItem(url: playback.url))
                 player.seek(to: CMTime(seconds: playback.start, preferredTimescale: 600),
                             toleranceBefore: .zero, toleranceAfter: .zero)
                 player.play()
             }
-            .onDisappear { player.pause() }
+            .onDisappear {
+                player.pause()
+                Orientation.set(.portrait)
+            }
     }
 }
 

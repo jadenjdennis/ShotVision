@@ -29,7 +29,7 @@ app = {"PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "com.jaden
        "MARKETING_VERSION": "0.1", "CURRENT_PROJECT_VERSION": "1",
        "INFOPLIST_KEY_NSCameraUsageDescription": "The camera records your shooting session on this phone.",
        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
-       "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationLandscapeRight",
+       "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeRight",
        "INFOPLIST_KEY_UIRequiresFullScreen": "YES",
        "INFOPLIST_FILE": "Info.plist", "INFOPLIST_KEY_CFBundleDisplayName": "ShotVision",
        "INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace": "YES"}

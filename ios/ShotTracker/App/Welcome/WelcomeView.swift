@@ -11,7 +11,12 @@ struct WelcomeView: View {
     @State private var drag = 0.0
 
     var body: some View {
-        HStack(spacing: 16) {
+        VStack(spacing: 12) {
+            HStack {
+                Spacer()
+                Button(action: onClose) { CircleIcon(symbol: "xmark") }
+                    .accessibilityLabel("Close")
+            }
             VStack(alignment: .leading, spacing: 12) {
                 Text(greeting)
                     .font(.largeTitle.bold())
@@ -27,19 +32,10 @@ struct WelcomeView: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(Theme.hero, in: .rect(cornerRadius: Theme.radius))
-
-            VStack(spacing: 12) {
-                HStack {
-                    Spacer()
-                    Button(action: onClose) { CircleIcon(symbol: "xmark") }
-                        .accessibilityLabel("Close")
-                }
-                numbers
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .card()
-                Button("Start shooting", action: onShoot).buttonStyle(PrimaryButtonStyle())
-            }
-            .frame(maxWidth: .infinity)
+            numbers
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .card(padding: 20)
+            Button("Start shooting", action: onShoot).buttonStyle(PrimaryButtonStyle())
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 20)

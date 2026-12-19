@@ -6,18 +6,30 @@ struct HistoryView: View {
     @Query(sort: \SessionRecord.date, order: .reverse) private var sessions: [SessionRecord]
     @Binding var recording: Bool
     let onGuide: () -> Void
+    @State private var confirmingClear = false
 
     var body: some View {
         NavigationStack {
-            HStack(spacing: 16) {
-                summary.frame(maxWidth: 320)
+            VStack(spacing: 12) {
+                summary.frame(height: 230)
+                if !sessions.isEmpty {
+                    HStack {
+                        Text("Sessions").font(.title3.bold())
+                        Spacer()
+                        Button("Clear all", role: .destructive) { confirmingClear = true }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.miss)
+                            .frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 6)
+                }
                 List {
                     ForEach(sessions) { session in
                         row(session)
                             .background {  // keeps the list's chevron off the card
                                 NavigationLink("") { ResultsView(session: session) }.opacity(0)
                             }
-                            .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
+                            .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
@@ -31,6 +43,8 @@ struct HistoryView: View {
                                                description: Text("Prop the phone up and start one."))
                     }
                 }
+                Button("New session", systemImage: "plus") { recording = true }
+                    .buttonStyle(PrimaryButtonStyle())
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
@@ -38,6 +52,14 @@ struct HistoryView: View {
             .foregroundStyle(Theme.ink)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .fullScreenCover(isPresented: $recording) { SessionFlowView() }
+            .confirmationDialog("Clear all sessions?", isPresented: $confirmingClear,
+                                titleVisibility: .visible) {
+                Button("Delete all sessions and videos", role: .destructive) {
+                    Cleanup.removeAll(context)
+                }
+            } message: {
+                Text("This deletes every session and recorded video from this phone. It can\u{2019}t be undone.")
+            }
         }
     }
 
@@ -45,8 +67,7 @@ struct HistoryView: View {
         let total = Stats(sessions.flatMap(\.shots).map { ($0.zone, $0.result) })
         let recent = sessions.filter { !$0.shots.isEmpty }.prefix(10).reversed()
             .compactMap { Stats($0.shots.map { ($0.zone, $0.result) }).percentage }
-        return VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("ShotVision").font(.title2.bold())
                     Spacer()
@@ -63,13 +84,10 @@ struct HistoryView: View {
                         .frame(maxHeight: 56)
                 }
             }
-            .foregroundStyle(.white)
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Theme.hero, in: .rect(cornerRadius: Theme.radius))
-            Button("New session", systemImage: "plus") { recording = true }
-                .buttonStyle(PrimaryButtonStyle())
-        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Theme.hero, in: .rect(cornerRadius: Theme.radius))
     }
 
     private func row(_ session: SessionRecord) -> some View {

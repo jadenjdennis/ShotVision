@@ -5,6 +5,7 @@ import SwiftUI
 struct RootView: View {
     @AppStorage("hasOnboarded") private var hasOnboarded = false
     @AppStorage("userName") private var name = ""
+    @Environment(\.modelContext) private var context
     @Query private var sessions: [SessionRecord]
     @State private var welcoming = true
     @State private var recording = false
@@ -29,6 +30,7 @@ struct RootView: View {
                 }
             }
         }
+        .task { Cleanup.removeEmptySessions(context) }
         .preferredColorScheme(.light)
         .tint(Theme.ink)
     }
