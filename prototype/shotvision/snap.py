@@ -17,7 +17,7 @@ from .court import (COURTS, FT_LINE_FROM_BASELINE_FT, RIM_FROM_BASELINE_FT, pain
 FT_Y = FT_LINE_FROM_BASELINE_FT - RIM_FROM_BASELINE_FT
 
 
-def model_curves(court_type, depth, settings):
+def model_curves(court_type, depth, settings, radius=6.0):
     """Painted curves as lists of court points; `depth` is where the lane taps sit."""
     half = COURTS[court_type].paint_width / 2
     n = settings["samples_per_curve"]
@@ -25,8 +25,8 @@ def model_curves(court_type, depth, settings):
     xs = [-half + 2 * half * (i + 0.5) / n for i in range(n)]
     angles = [math.pi * (i + 0.5) / n for i in range(n)]
     return [[(-half, y) for y in ys], [(half, y) for y in ys], [(x, FT_Y) for x in xs],
-            # radius 6 ft on every court type
-            [(6.0 * math.cos(a), FT_Y + 6.0 * math.sin(a)) for a in angles]]
+            # 6 ft by the rules, though real paint is often a little off
+            [(radius * math.cos(a), FT_Y + radius * math.sin(a)) for a in angles]]
 
 
 def _colour(image, x, y):
@@ -66,7 +66,8 @@ def line_response(image, x, y, nx, ny, half_widths, along):
 
 
 RIM_HALF_WIDTH_FT = 0.75
-# Camera state: rotation (3), translation (3), focal length in pixels, lane tap depth (ft).
+# Camera state: rotation (3), translation (3), focal length in pixels, lane tap depth (ft),
+# free-throw circle radius (ft).
 # World axes are court x, court y and DOWN, which makes them right handed.
 _FACING_BASKET = np.array([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]])
 
@@ -147,7 +148,7 @@ def support(image, params, curves, settings):
 def _residuals(state, court_type, matches, taps, rim, centre, settings, width_scale):
     depth = state[7]
     matrix = _floor_matrix(state, centre)
-    curves = model_curves(court_type, depth, settings)
+    curves = model_curves(court_type, depth, settings, state[8])
     half = COURTS[court_type].paint_width / 2
     out = []
     limit = settings["outlier_px"] * width_scale
@@ -164,24 +165,26 @@ def _residuals(state, court_type, matches, taps, rim, centre, settings, width_sc
     # The main camera's focal length is roughly known.
     nominal = settings["focal_fraction"] * 2 * centre[0]
     out.append((state[6] - nominal) / (0.08 * nominal))
+    out.append((state[8] - 6.0) / settings["circle_sigma_ft"])
     return np.array(out)
 
 
-def _solve(state, arguments, steps):
+def _solve(state, arguments, steps, residuals=None):
     """Damped Gauss-Newton with the matches held fixed."""
+    residuals = residuals or _residuals
     damping = 1e-3
     for _ in range(steps):
-        r = _residuals(state, *arguments)
+        r = residuals(state, *arguments)
         jacobian = np.empty((len(r), len(state)))
         for k in range(len(state)):
             step = 1e-6 * max(abs(state[k]), 1.0)
             moved = state.copy()
             moved[k] += step
-            jacobian[:, k] = (_residuals(moved, *arguments) - r) / step
+            jacobian[:, k] = (residuals(moved, *arguments) - r) / step
         normal = jacobian.T @ jacobian
         scaled = normal + damping * np.diag(np.diag(normal) + 1e-6)
         trial = state - np.linalg.solve(scaled, jacobian.T @ r)
-        after = _residuals(trial, *arguments)
+        after = residuals(trial, *arguments)
         if after @ after < r @ r:
             state, damping = trial, damping / 4
         else:
@@ -195,7 +198,7 @@ def _from_taps(court_type, taps, rim, centre, settings, width_scale):
     for distance in (20.0, 30.0, 45.0):
         for height in (2.0, 5.0):
             start = np.array([0.0, 0, 0, 0, height, distance,
-                              settings["focal_fraction"] * 2 * centre[0], -RIM_FROM_BASELINE_FT])
+                              settings["focal_fraction"] * 2 * centre[0], -RIM_FROM_BASELINE_FT, 6.0])
             # Aim at the free-throw line.
             start[4] = height - 0.1 * distance
             arguments = (court_type, [], taps, rim, centre, settings, width_scale)
@@ -235,7 +238,7 @@ def snap(image, court_type, taps, rim, settings):
     from_taps = _result(state, court_type, centre, snapped=False, support=[0.0] * 4)
 
     for radius in settings["search_radius_px"]:
-        curves = model_curves(court_type, state[7], settings)
+        curves = model_curves(court_type, state[7], settings, state[8])
         matches = _matches(image, _floor_matrix(state, centre), curves,
                            max(int(radius * width_scale), 2), settings)
         if len(matches) < settings["samples_per_curve"]:
@@ -243,7 +246,7 @@ def snap(image, court_type, taps, rim, settings):
         state = _solve(state, (court_type, matches, taps, rim, centre, settings, width_scale),
                        settings["solver_steps"])
     matrix = _floor_matrix(state, centre)
-    shares = support(image, matrix, model_curves(court_type, state[7], settings), settings)
+    shares = support(image, matrix, model_curves(court_type, state[7], settings, state[8]), settings)
     result = _result(state, court_type, centre, snapped=True, support=shares)
     # Judged over all four curves together, since any one of them can be faint or in
     # shade. The circle must show, and the free-throw corners must stay near the taps.

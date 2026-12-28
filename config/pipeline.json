@@ -89,6 +89,16 @@
       2,
       4
     ],
-    "beside_px": 14
+    "beside_px": 14,
+    "search_x_ft": [-21, -18, -15, -12, -9, -6, -3, 0, 3, 6, 9, 12, 15, 18, 21],
+    "search_distance_ft": [20, 23, 26, 29, 32, 36, 40, 45],
+    "search_height_ft": [1.0, 1.4, 2.0, 2.8, 3.8, 5.0],
+    "assumed_lane_ft": 12.0,
+    "circle_sigma_ft": 0.4,
+    "grain_percentile": 85,
+    "sure_find_support": 0.7,
+    "refine_count": 32,
+    "min_find_support": 0.68,
+    "min_circle_depth_px": 30
   }
 }

@@ -29,6 +29,11 @@ struct PipelineConfig: Decodable {
         let min_contrast, outlier_px, tap_sigma_px, rim_sigma_px, rim_height_ft, focal_fraction: Double
         let on_line_px, beside_px: Int
         let min_support, max_move_px, max_tap_error_px: Double
+        // Finding the court with no taps.
+        let search_x_ft, search_distance_ft, search_height_ft: [Double]
+        let assumed_lane_ft, circle_sigma_ft, grain_percentile: Double
+        let min_find_support, sure_find_support, min_circle_depth_px: Double
+        let refine_count: Int
     }
 
     let court: CourtSettings

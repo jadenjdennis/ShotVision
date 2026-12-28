@@ -20,10 +20,10 @@ struct OnboardingView: View {
                          [("arrow.up.and.line.horizontal.and.arrow.down", "Around waist height. Too low and the court looks flat, so zones suffer."),
                           ("viewfinder", "Landscape, main 1x lens, with the hoop and the three-point distance in view."),
                           ("hand.raised", "Leave it still once you start.")]).tag(1)
-                    step("hand.tap", "Six taps",
-                         [("square.dashed", "Where each side line of the key ends, then both ends of the free-throw line."),
-                          ("circle", "The widest points of the rim, left and right."),
-                          ("wand.and.stars", "The app moves your taps onto the painted lines. Check the green lines before recording.")]).tag(2)
+                    step("hand.tap", "Line up the court",
+                         [("wand.and.stars", "The app looks for the painted key and draws it for you."),
+                          ("circle", "Check the green lines and the two rim points, and drag any that are off."),
+                          ("square.dashed", "If it can't find the lines, tap the four ends of the key, then the two sides of the rim.")]).tag(2)
                     permission.tag(3)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))

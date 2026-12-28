@@ -86,7 +86,8 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(offset.dy, -8, accuracy: 4)
     }
 
-    func testSnapMovesNoisyTapsOntoThePaint() throws {
+    /// The key painted on grey, seen by a low camera 36 ft from the rim.
+    private func drawnCourt() throws -> (buffer: CVPixelBuffer, view: (CGPoint) -> CGPoint, rim: [CGPoint]) {
         // A low camera 36 ft from the rim: court feet -> image pixels.
         let view: (CGPoint) -> CGPoint = { p in
             let depth = 36 - p.y
@@ -118,6 +119,28 @@ final class PipelineTests: XCTestCase {
             dot(CGPoint(x: 6 * cos(.pi * s), y: 13.75 + 6 * sin(.pi * s)))
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
+        return (buffer, view, rim)
+    }
+
+    func testFindsTheCourtWithoutTaps() throws {
+        let (buffer, view, rim) = try drawnCourt()
+        let snapper = LineSnapper(settings: PipelineConfig.bundled().snap, court: .highSchool)
+        let found = try XCTUnwrap(snapper.find(buffer))
+        let toCourt = try XCTUnwrap(Homography(from: found.court,
+                                               to: CourtGeometry.paintCorners(.highSchool)))
+        for spot in [CGPoint(x: 0, y: 13.75), CGPoint(x: 0, y: 19.75), CGPoint(x: 14, y: 14)] {
+            let got = try XCTUnwrap(toCourt.project(view(spot)))
+            XCTAssertEqual(got.x, spot.x, accuracy: 1.5)
+            XCTAssertEqual(got.y, spot.y, accuracy: 1.5)
+        }
+        for (found, real) in zip(found.rim, rim) {
+            XCTAssertEqual(found.x, real.x, accuracy: 25)
+            XCTAssertEqual(found.y, real.y, accuracy: 25)
+        }
+    }
+
+    func testSnapMovesNoisyTapsOntoThePaint() throws {
+        let (buffer, view, rim) = try drawnCourt()
 
         let corners = [CGPoint(x: -6, y: -0.25), CGPoint(x: 6, y: -0.25),
                        CGPoint(x: 6, y: 13.75), CGPoint(x: -6, y: 13.75)].map(view)

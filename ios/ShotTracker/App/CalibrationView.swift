@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Six taps on a frozen frame, with a loupe. Drag to aim, lift to place.
+/// The court is found automatically and shown with six draggable points. If it cannot be
+/// found, or on request, the six points are tapped instead. Drag to aim, lift to place.
 struct CalibrationView: View {
     let image: UIImage
     let courtType: CourtType
@@ -14,9 +15,15 @@ struct CalibrationView: View {
     @State private var drag: CGPoint?  // view points
     @State private var fitted: LineSnapper.Result?  // for the current six taps
     @State private var useFit = true
+    @State private var searching = true
+    @State private var proposal: LineSnapper.Found?  // nil when tapping by hand
+    @State private var moving: Int?  // the point being dragged
+    @State private var missed = false  // the search ran and found nothing
 
     private let names = CourtGeometry.paintCornerNames
         + ["Rim: widest point, left", "Rim: widest point, right"]
+
+    private var untouched: Bool { proposal.map { $0.paint + $0.rim == taps } ?? false }
 
     private var pixelSize: CGSize {
         CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
@@ -24,7 +31,15 @@ struct CalibrationView: View {
 
     private var calibration: Calibration? {
         guard taps.count == 6 else { return nil }
-        let paint = useFit ? fitted?.paint ?? Array(taps.prefix(4)) : Array(taps.prefix(4))
+        let paint: [CGPoint]
+        if let proposal {
+            // The far points are where the paint stops, not the baseline, so they are
+            // never used as corners without a fit.
+            guard let corners = untouched ? proposal.court : fitted?.paint else { return nil }
+            paint = corners
+        } else {
+            paint = useFit ? fitted?.paint ?? Array(taps.prefix(4)) : Array(taps.prefix(4))
+        }
         let value = Calibration(courtType: courtType, paint: paint,
                                 rimLeft: taps[4], rimRight: taps[5])
         return value.isValid ? value : nil
@@ -42,23 +57,53 @@ struct CalibrationView: View {
                 }
                 .contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { drag = $0.location }
+                    .onChanged { value in
+                        guard !searching else { return }
+                        if drag == nil && taps.count == 6 {
+                            moving = nearest(to: value.startLocation, fit)
+                        }
+                        // With all six placed, only a drag that starts on a point does anything.
+                        if taps.count < 6 || moving != nil { drag = value.location }
+                    }
                     .onEnded { value in
-                        drag = nil
-                        if taps.count < 6 { taps.append(fit.toImage(value.location)) }
+                        defer { (drag, moving) = (nil, nil) }
+                        guard !searching else { return }
+                        if let moving {
+                            taps[moving] = fit.toImage(value.location)
+                        } else if taps.count < 6 {
+                            taps.append(fit.toImage(value.location))
+                        }
                     })
             }
             .ignoresSafeArea()
             VStack {
                 Text(prompt).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).card(padding: 12)
                 Spacer()
+                if searching {
+                    ProgressView().controlSize(.large)
+                    Spacer()
+                    Button("Tap it myself") { searching = false }.buttonStyle(SecondaryButtonStyle())
+                } else if proposal != nil {
+                    Button("Start recording") {
+                        if let calibration { onDone(calibration) }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .fixedSize()
+                    .disabled(calibration == nil)
+                }
                 HStack {
                     Spacer()
                     Menu {
                         Button("Retake", systemImage: "arrow.counterclockwise", action: onRetake)
-                        Button("Undo", systemImage: "arrow.uturn.backward") { _ = taps.popLast() }
-                            .disabled(taps.isEmpty)
-                        if fitted != nil {
+                        if proposal != nil {
+                            Button("Tap it myself", systemImage: "hand.tap") {
+                                (proposal, taps) = (nil, [])
+                            }
+                        } else {
+                            Button("Undo", systemImage: "arrow.uturn.backward") { _ = taps.popLast() }
+                                .disabled(taps.isEmpty)
+                        }
+                        if fitted != nil && proposal == nil {
                             Toggle("Auto-correct my taps", systemImage: "wand.and.stars", isOn: $useFit)
                         }
                         Button("Start recording", systemImage: "record.circle") {
@@ -80,17 +125,51 @@ struct CalibrationView: View {
             .foregroundStyle(.white)
         }
         .onChange(of: taps) { fit() }
+        .task { await search() }
+    }
+
+    private func search() async {
+        let snapper = LineSnapper(settings: snapSettings, court: courtType)
+        let work = Task.detached(priority: .userInitiated) { [buffer] in snapper.find(buffer) }
+        let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        // The user may have chosen to tap instead while this ran.
+        guard searching, !Task.isCancelled else { return }
+        searching = false
+        if let found {
+            proposal = found
+            taps = found.paint + found.rim
+        } else {
+            missed = true
+        }
+    }
+
+    /// The placed point under a finger, if any.
+    private func nearest(to point: CGPoint, _ fit: ImageFit) -> Int? {
+        let away = taps.map { tap in
+            let p = fit.toView(tap)
+            return hypot(p.x - point.x, p.y - point.y)
+        }
+        guard let closest = away.indices.min(by: { away[$0] < away[$1] }), away[closest] < 32 else { return nil }
+        return closest
     }
 
     private func fit() {
         fitted = nil
-        guard taps.count == 6 else { return }
+        guard taps.count == 6, !untouched else { return }  // a proposal is already fitted
         fitted = LineSnapper(settings: snapSettings, court: courtType)
             .snap(buffer, paint: Array(taps.prefix(4)), rim: Array(taps.suffix(2)))
     }
 
     private var prompt: String {
-        if taps.count < 6 { return names[taps.count] + "  (left and right as seen facing the hoop)" }
+        if searching { return "Finding the court…" }
+        if taps.count < 6 {
+            let start = missed && taps.isEmpty ? "Couldn't find the lines. Tap: " : ""
+            return start + names[taps.count] + "  (left and right as seen facing the hoop)"
+        }
+        if proposal != nil {
+            return calibration == nil ? "Those points do not work. Drag them back, or tap it yourself."
+                : "Check the green lines and the rim points. Drag any that are off."
+        }
         if calibration == nil { return "Those points do not work. Undo and retry." }
         if !useFit || fitted == nil { return "Using your taps as placed. Check the lines, then record." }
         return fitted?.snapped == true
