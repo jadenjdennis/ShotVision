@@ -54,7 +54,7 @@ struct HistoryView: View {
             .foregroundStyle(Theme.ink)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .fullScreenCover(isPresented: $recording) { SessionFlowView() }
-            .sheet(isPresented: $coaching) { CoachView(facts: CoachFacts(sessions: sessions)) }
+            .sheet(isPresented: $coaching) { CoachView(profile: PlayerProfile(records: sessions)) }
             // The coach never talks over a recording.
             .onChange(of: recording) { if recording { coaching = false } }
             .confirmationDialog("Clear all sessions?", isPresented: $confirmingClear,
@@ -99,7 +99,7 @@ struct HistoryView: View {
         HStack(spacing: 8) {
             NavigationLink { InsightsView() } label: { shortcut("Insights", "chart.dots.scatter") }
             Button { coaching = true } label: { shortcut("Coach", "bubble.left.fill") }
-            NavigationLink { VideosView(topic: Pattern.find(in: sessions).first(where: \.isWeakness)?.topic ?? .form) }
+            NavigationLink { VideosView(topic: PlayerProfile(records: sessions).topic) }
                 label: { shortcut("Videos", "play.rectangle.fill") }
         }
     }

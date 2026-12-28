@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		5A0000000000000000000007 /* pipeline.json in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000006 /* pipeline.json */; };
+		5A0000000000000000000009 /* KokoroVoice in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000008 /* KokoroVoice */; };
+		5A0000000000000000000042 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000041 /* FluidAudio */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -22,6 +24,7 @@
 
 /* Begin PBXFileReference section */
 		5A0000000000000000000006 /* pipeline.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = pipeline.json; path = ../config/pipeline.json; sourceTree = SOURCE_ROOT; };
+		5A0000000000000000000008 /* KokoroVoice */ = {isa = PBXFileReference; lastKnownFileType = folder; path = KokoroVoice; sourceTree = "<group>"; };
 		5A0000000000000000000021 /* ShotTracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = ShotTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000031 /* ShotTrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShotTrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -36,6 +39,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A0000000000000000000042 /* FluidAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -48,6 +52,7 @@
 				5A0000000000000000000004 /* ShotTracker */,
 				5A0000000000000000000005 /* ShotTrackerTests */,
 				5A0000000000000000000006 /* pipeline.json */,
+				5A0000000000000000000008 /* KokoroVoice */,
 				5A0000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -80,6 +85,9 @@
 				5A0000000000000000000004 /* ShotTracker */,
 			);
 			name = ShotTracker;
+			packageProductDependencies = (
+				5A0000000000000000000041 /* FluidAudio */,
+			);
 			productName = ShotTracker;
 			productReference = 5A0000000000000000000021 /* ShotTracker.app */;
 			productType = "com.apple.product-type.application";
@@ -120,6 +128,9 @@
 				Base,
 			);
 			mainGroup = 5A0000000000000000000002;
+			packageReferences = (
+				5A0000000000000000000040 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+			);
 			productRefGroup = 5A0000000000000000000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -136,6 +147,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5A0000000000000000000007 /* pipeline.json in Resources */,
+				5A0000000000000000000009 /* KokoroVoice in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -302,6 +314,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		5A0000000000000000000040 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.18.8;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5A0000000000000000000041 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A0000000000000000000040 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5A0000000000000000000001 /* Project object */;
 }

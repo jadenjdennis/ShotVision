@@ -28,19 +28,13 @@ enum VideoTopic: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-extension Pattern {
+extension PlayerProfile {
     var topic: VideoTopic {
-        switch kind {
-        case .late: .stamina
-        case .quick: .quick
-        case .change: .form
-        case .spot, .balance:
-            switch zone {
-            case .three: .threes
-            case .midrange: .midrange
-            case .layup: .layups
-            default: .form
-            }
+        switch focus?.zone {
+        case .three: .threes
+        case .midrange: .midrange
+        case .layup: .layups
+        default: .form
         }
     }
 }

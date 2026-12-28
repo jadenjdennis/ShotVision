@@ -35,6 +35,11 @@ For live search, make a key in the Google Cloud console, restrict it to the YouT
 API v3, and save it as `ios/ShotTracker/Videos/youtube.key` (git-ignored). Anyone with the
 built app can extract the key, so do not ship it publicly.
 
+## Coach voice
+
+`python tools/fetch_voice.py` downloads the Kokoro voice (91 MB, git-ignored) into `ios/KokoroVoice`.
+Without it the coach uses Apple's voice.
+
 ## iOS
 
 Open `ios/ShotTracker.xcodeproj`, pick your team under Signing, choose the iPhone, Run.

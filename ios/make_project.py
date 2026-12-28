@@ -8,8 +8,8 @@ def i(n):
     return f"5A0000000000000000000{n:03d}"
 
 
-def target(tid, name, group, phases, config_list, product, kind, deps=""):
-    return f"""{tid} = {{isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phases}); buildRules = (); dependencies = ({deps}); fileSystemSynchronizedGroups = ({group}); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.{kind}"; }};"""
+def target(tid, name, group, phases, config_list, product, kind, deps="", packages=""):
+    return f"""{tid} = {{isa = PBXNativeTarget; buildConfigurationList = {config_list}; buildPhases = ({phases}); buildRules = (); dependencies = ({deps}); fileSystemSynchronizedGroups = ({group}); packageProductDependencies = ({packages}); name = {name}; productName = {name}; productReference = {product}; productType = "com.apple.product-type.{kind}"; }};"""
 
 
 def config(cid, name, settings):
@@ -41,23 +41,28 @@ tests = {"PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "com.jad
          "BUNDLE_LOADER": "$(TEST_HOST)"}
 
 objects = [
-    f"""{i(1)} = {{isa = PBXProject; buildConfigurationList = {i(10)}; compatibilityVersion = "Xcode 16.0"; mainGroup = {i(2)}; productRefGroup = {i(3)}; projectDirPath = ""; projectRoot = ""; targets = ({i(20)}, {i(30)}); }};""",
-    f"""{i(2)} = {{isa = PBXGroup; children = ({i(4)}, {i(5)}, {i(6)}, {i(3)}); sourceTree = "<group>"; }};""",
+    f"""{i(1)} = {{isa = PBXProject; buildConfigurationList = {i(10)}; compatibilityVersion = "Xcode 16.0"; mainGroup = {i(2)}; packageReferences = ({i(40)}); productRefGroup = {i(3)}; projectDirPath = ""; projectRoot = ""; targets = ({i(20)}, {i(30)}); }};""",
+    f"""{i(2)} = {{isa = PBXGroup; children = ({i(4)}, {i(5)}, {i(6)}, {i(8)}, {i(3)}); sourceTree = "<group>"; }};""",
     f"""{i(3)} = {{isa = PBXGroup; children = ({i(21)}, {i(31)}); name = Products; sourceTree = "<group>"; }};""",
     f"""{i(4)} = {{isa = PBXFileSystemSynchronizedRootGroup; path = ShotTracker; sourceTree = "<group>"; }};""",
     f"""{i(5)} = {{isa = PBXFileSystemSynchronizedRootGroup; path = ShotTrackerTests; sourceTree = "<group>"; }};""",
     f"""{i(6)} = {{isa = PBXFileReference; lastKnownFileType = text.json; name = pipeline.json; path = ../config/pipeline.json; sourceTree = SOURCE_ROOT; }};""",
     f"{i(7)} = {{isa = PBXBuildFile; fileRef = {i(6)}; }};",
+    f'{i(8)} = {{isa = PBXFileReference; lastKnownFileType = folder; path = KokoroVoice; sourceTree = "<group>"; }};',
+    f"{i(9)} = {{isa = PBXBuildFile; fileRef = {i(8)}; }};",
+    f'{i(40)} = {{isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/FluidInference/FluidAudio.git"; requirement = {{kind = exactVersion; version = 0.18.8; }}; }};',
+    f"{i(41)} = {{isa = XCSwiftPackageProductDependency; package = {i(40)}; productName = FluidAudio; }};",
+    f"{i(42)} = {{isa = PBXBuildFile; productRef = {i(41)}; }};",
     f"{i(21)} = {{isa = PBXFileReference; explicitFileType = wrapper.application; path = ShotTracker.app; sourceTree = BUILT_PRODUCTS_DIR; }};",
     f"{i(31)} = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShotTrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};",
     f"{i(22)} = {{isa = PBXSourcesBuildPhase; files = (); }};",
-    f"{i(23)} = {{isa = PBXFrameworksBuildPhase; files = (); }};",
-    f"{i(24)} = {{isa = PBXResourcesBuildPhase; files = ({i(7)}); }};",
+    f"{i(23)} = {{isa = PBXFrameworksBuildPhase; files = ({i(42)}); }};",
+    f"{i(24)} = {{isa = PBXResourcesBuildPhase; files = ({i(7)}, {i(9)}); }};",
     f"{i(32)} = {{isa = PBXSourcesBuildPhase; files = (); }};",
     f"{i(33)} = {{isa = PBXResourcesBuildPhase; files = (); }};",
     f"{i(34)} = {{isa = PBXContainerItemProxy; containerPortal = {i(1)}; proxyType = 1; remoteGlobalIDString = {i(20)}; remoteInfo = ShotTracker; }};",
     f"{i(35)} = {{isa = PBXTargetDependency; target = {i(20)}; targetProxy = {i(34)}; }};",
-    target(i(20), "ShotTracker", i(4), f"{i(22)}, {i(23)}, {i(24)}", i(25), i(21), "application"),
+    target(i(20), "ShotTracker", i(4), f"{i(22)}, {i(23)}, {i(24)}", i(25), i(21), "application", packages=i(41)),
     target(i(30), "ShotTrackerTests", i(5), f"{i(32)}, {i(33)}", i(36), i(31), "bundle.unit-test", i(35)),
     config_list(i(10), i(11), i(12)),
     config(i(11), "Debug", {**project, "SWIFT_OPTIMIZATION_LEVEL": "-Onone", "ENABLE_TESTABILITY": "YES",

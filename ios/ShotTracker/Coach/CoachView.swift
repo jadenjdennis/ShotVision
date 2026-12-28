@@ -1,45 +1,28 @@
 import SwiftUI
 
-/// One reply at a time with a few things to tap. Half height, so the app behind stays usable.
+/// One reply at a time. Tap a choice, type, or talk. Half height, so the app behind stays usable.
 struct CoachView: View {
     @State private var coach: Coach
     @State private var voice = CoachVoice()
     @State private var watching = false
+    @State private var draft = ""
+    @State private var height = PresentationDetent.medium
+    @FocusState private var typing: Bool
     @AppStorage("coachSpeaks") private var speaks = false
     @Environment(\.dismiss) private var dismiss
 
-    init(facts: CoachFacts) { _coach = State(initialValue: Coach(facts: facts)) }
+    init(profile: PlayerProfile) { _coach = State(initialValue: Coach(profile: profile)) }
+
+    private var busy: Bool { coach.thinking || voice.listening }
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if voice.listening {
-                            Text(voice.heard.isEmpty ? "Listening…" : voice.heard)
-                                .foregroundStyle(Theme.secondary)
-                        } else if coach.thinking {
-                            ProgressView().frame(maxWidth: .infinity, minHeight: 60)
-                        } else {
-                            Text(coach.turn.text)
-                        }
-                        if let problem = voice.problem {
-                            Text(problem).font(.footnote).foregroundStyle(Theme.miss)
-                        }
-                    }
-                    .font(.title3.weight(.medium))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+            VStack(alignment: .leading, spacing: 14) {
+                ScrollView { reply }.scrollBounceBehavior(.basedOnSize)
                 choices
-                if voice.canListen { microphone }
-                if !coach.usesModel && !coach.facts.lines.isEmpty {
-                    Text("Basic tips. Turn on Apple Intelligence for full conversations.")
-                        .font(.caption).foregroundStyle(Theme.secondary)
-                }
+                entry
             }
-            .padding(20)
+            .padding(.vertical, 16)
             .background(Theme.ground.ignoresSafeArea())
             .foregroundStyle(Theme.ink)
             .navigationTitle("Coach")
@@ -54,45 +37,108 @@ struct CoachView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
             }
-            .navigationDestination(isPresented: $watching) { VideosView(topic: coach.facts.topic) }
+            .navigationDestination(isPresented: $watching) { VideosView(topic: coach.profile.topic) }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $height)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .onChange(of: typing) { if typing { height = .large } }  // room for the keyboard
         .onAppear { if speaks { voice.say(coach.turn.text) } }
         .onDisappear { voice.cancel() }
     }
 
+    private var reply: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if voice.listening {
+                Text(voice.heard.isEmpty ? "Listening…" : voice.heard).foregroundStyle(Theme.secondary)
+            } else if coach.thinking {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+            } else {
+                Text(coach.turn.text)
+                if !coach.turn.steps.isEmpty { steps }
+            }
+            if let problem = voice.problem {
+                Text(problem).font(.footnote).foregroundStyle(Theme.miss)
+            }
+            if voice.warming {
+                Text("Getting the voice ready…").font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        }
+        .font(.body.weight(.medium))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+    }
+
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(coach.turn.steps.enumerated()), id: \.offset) { number, step in
+                HStack(alignment: .top, spacing: 12) {
+                    Text("\(number + 1)").font(.subheadline.bold())
+                        .frame(width: 28, height: 28).background(Theme.ground, in: .circle)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(step.title).font(.subheadline.bold())
+                        Text(step.detail).font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
+    }
+
     private var choices: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-            ForEach(coach.turn.choices, id: \.self) { choice in
-                Button { ask(choice) } label: { chip { Text(choice) } }
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(coach.turn.choices, id: \.self) { choice in
+                    Button(choice) { ask(choice) }
+                }
+                Button("Show me a video", systemImage: "play.rectangle") { voice.cancel(); watching = true }
             }
-            Button { voice.cancel(); watching = true } label: {
-                chip { Label("Show me a video", systemImage: "play.rectangle") }
-            }
+            .buttonStyle(ChipStyle())
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
         }
-        .buttonStyle(.plain)
-        .opacity(coach.thinking || voice.listening ? 0.55 : 1)
-        .disabled(coach.thinking || voice.listening)
+        .scrollIndicators(.hidden)
+        .opacity(busy ? 0.55 : 1)
+        .disabled(busy)
     }
 
-    private func chip(@ViewBuilder _ label: () -> some View) -> some View {
-        label()
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(2).minimumScaleFactor(0.8)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Theme.card, in: .rect(cornerRadius: Theme.radius))
-            .contentShape(.rect)
+    private var entry: some View {
+        HStack(spacing: 8) {
+            TextField("Ask about your shooting", text: $draft)
+                .focused($typing)
+                .submitLabel(.send)
+                .onSubmit(send)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+                .background(Theme.card, in: .capsule)
+                .disabled(voice.listening)
+            if !draft.isEmpty {
+                round("arrow.up", "Send", action: send).disabled(busy)
+            } else if voice.canListen {
+                round(voice.listening ? "stop.fill" : "mic.fill", voice.listening ? "Stop" : "Talk") {
+                    if voice.listening { voice.finish() } else { Task { await voice.listen(ask) } }
+                }
+                .disabled(coach.thinking)
+            }
+        }
+        .padding(.horizontal, 20)
     }
 
-    private var microphone: some View {
-        Button(voice.listening ? "Stop" : "Talk", systemImage: voice.listening ? "stop.fill" : "mic.fill") {
-            if voice.listening { voice.finish() } else { Task { await voice.listen(ask) } }
+    private func round(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.headline).foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(voice.listening ? Theme.accent : Theme.ink, in: .circle)
         }
-        .buttonStyle(PrimaryButtonStyle(tint: voice.listening ? Theme.accent : Theme.ink))
-        .disabled(coach.thinking)
+        .accessibilityLabel(label)
+    }
+
+    private func send() {
+        let question = draft
+        guard !busy, !question.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        (draft, typing) = ("", false)
+        ask(question)
     }
 
     private func ask(_ question: String) {
@@ -101,5 +147,16 @@ struct CoachView: View {
             await coach.ask(question)
             if speaks { voice.say(coach.turn.text) }
         }
+    }
+}
+
+private struct ChipStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(Theme.card, in: .capsule)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }

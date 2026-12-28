@@ -9,7 +9,12 @@ final class CoachVoice {
     private(set) var heard = ""
     private(set) var problem: String?
 
+    /// True while the natural voice loads, which is slow the first time.
+    private(set) var warming = false
+
     @ObservationIgnored private let speaker = AVSpeechSynthesizer()
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var speech: Task<Void, Never>?
     @ObservationIgnored private let recognizer = SFSpeechRecognizer()
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -21,12 +26,73 @@ final class CoachVoice {
     var canListen: Bool { recognizer?.supportsOnDeviceRecognition ?? false }
 
     func say(_ text: String) {
-        speaker.stopSpeaking(at: .immediate)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .duckOthers)
-        speaker.speak(AVSpeechUtterance(string: text))
+        hush()
+        speech = Task {
+            var left = Self.sentences(text)
+            if NaturalVoice.isAvailable {
+                warming = true
+                try? await NaturalVoice.shared.prepare()
+                warming = false
+                // Each sentence is made while the one before it plays.
+                var next = left.first.map(Self.make)
+                while let audio = await next?.value, !Task.isCancelled {
+                    left.removeFirst()
+                    next = left.first.map(Self.make)
+                    await play(audio)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if !left.isEmpty { await speakPlainly(left.joined(separator: " ")) }
+            if !Task.isCancelled { release() }
+        }
     }
 
-    func hush() { speaker.stopSpeaking(at: .immediate) }
+    func hush() {
+        speech?.cancel()
+        speech = nil
+        warming = false
+        speaker.stopSpeaking(at: .immediate)
+        if player != nil { release() }
+    }
+
+    private func release() {
+        player?.stop()
+        player = nil
+        // Lets the player's music come back up.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private static func make(_ sentence: String) -> Task<Data?, Never> {
+        Task { try? await NaturalVoice.shared.audio(for: sentence) }
+    }
+
+    private func play(_ audio: Data) async {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .duckOthers)
+        guard let player = try? AVAudioPlayer(data: audio), player.play() else { return }
+        self.player = player
+        while player.isPlaying && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
+    }
+
+    /// Apple's voice, the best one installed, when the natural one cannot be used.
+    private func speakPlainly(_ text: String) async {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .duckOthers)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-US" }
+            .max { $0.quality.rawValue < $1.quality.rawValue }
+        speaker.speak(utterance)
+        while speaker.isSpeaking && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    /// Kokoro reads "ft" as letters.
+    nonisolated static func sentences(_ text: String) -> [String] {
+        var found: [String] = []
+        let text = text.replacing(/\bft\b/, with: "feet")
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, _ in
+            let trimmed = sentence?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !trimmed.isEmpty { found.append(trimmed) }
+        }
+        return found
+    }
 
     /// Hears one question and stops by itself after a short silence.
     func listen(_ done: @escaping (String) -> Void) async {

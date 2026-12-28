@@ -30,6 +30,7 @@ __pycache__/
 
 # Xcode
 xcuserdata/
+*.xcuserstate
 DerivedData/
 build/
 
@@ -42,3 +43,7 @@ build/
 # Design references and files copied off the phone (never commit)
 /designinspo/
 session_*
+
+# Voice model (see tools/fetch_voice.py)
+/ios/KokoroVoice/*
+!/ios/KokoroVoice/README.txt

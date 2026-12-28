@@ -98,7 +98,7 @@ extension Pattern {
 
     /// Two shots this close are one shot counted twice. Which result is right is unknown,
     /// so neither is used. The totals elsewhere still include both.
-    private static func withoutDoubles(_ session: [SavedShot], _ settings: PipelineConfig.InsightSettings) -> [SavedShot] {
+    static func withoutDoubles(_ session: [SavedShot], _ settings: PipelineConfig.InsightSettings) -> [SavedShot] {
         session.indices.filter { i in
             (i == 0 || session[i].time - session[i - 1].time >= settings.double_count_s)
                 && (i == session.count - 1 || session[i + 1].time - session[i].time >= settings.double_count_s)
