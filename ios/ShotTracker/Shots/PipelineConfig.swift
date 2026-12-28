@@ -36,12 +36,18 @@ struct PipelineConfig: Decodable {
         let refine_count: Int
     }
 
+    struct InsightSettings: Decodable {
+        let min_attempts, balance_min_shots: Int
+        let min_z, side_angle_deg, late_fraction, quick_gap_s, double_count_s, balance_share: Double
+    }
+
     let court: CourtSettings
     let detector: DetectorSettings
     let tracker: TrackerSettings
     let shot: ShotSettings
     let bump: BumpSettings
     let snap: SnapSettings
+    let insights: InsightSettings
 
     static func bundled() -> PipelineConfig {
         // A missing or bad config is a build error, not something to recover from.

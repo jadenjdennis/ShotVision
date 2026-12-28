@@ -1,6 +1,7 @@
 """Write the cases the Swift port must reproduce. Rerun after changing logic or config."""
 
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -9,6 +10,7 @@ sys.path.insert(0, str(ROOT / "prototype" / "tests"))
 
 from scenarios import PAINT, RIM_LEFT, RIM_RIGHT, SCENARIOS, sample  # noqa: E402
 from shotvision.config import load_config  # noqa: E402
+from shotvision.insights import SavedShot, find_patterns  # noqa: E402
 from shotvision.pipeline import Calibration, Pipeline  # noqa: E402
 from shotvision.types import Detection, Person  # noqa: E402
 
@@ -37,7 +39,37 @@ def build():
             "rim_right": RIM_RIGHT, "shooter": SHOOTER, "cases": cases}
 
 
+def build_insights():
+    """Made-up players with real habits, so that every kind of pattern turns up."""
+    rng = random.Random(7)
+    spots = {"layup": [(1, 2)], "midrange": [(-11, 6), (0, 13), (11, 6)],
+             "3pt": [(-18, 12), (0, 22), (18, 12)]}
+    cases = []
+    for _ in range(12):
+        habit = {k: rng.uniform(-0.35, 0.35) for k in ("left", "late", "quick", "last")}
+        weights = [rng.choice((0.05, 1)) for _ in range(2)] + [1]
+        sessions = []
+        for number in range(3):
+            time, shots = 0.0, []
+            for i in range(60):
+                gap = rng.choice((4, 14)) if rng.random() > 0.05 else 0.5
+                time += gap
+                zone = rng.choices(list(spots), weights)[0]
+                x, y = rng.choice(spots[zone])
+                p = (0.5 + habit["left"] * (x < -5) + habit["late"] * (i > 40)
+                     + habit["quick"] * (gap == 4) + habit["last"] * (number == 2))
+                known = rng.random() > 0.05
+                shots.append(SavedShot(time, zone if known else "unknown", rng.random() < p,
+                                       x if known else None, y if known else None))
+            sessions.append(shots)
+        patterns = find_patterns(sessions, load_config()["insights"])
+        cases.append({"sessions": [[vars(s) for s in shots] for shots in sessions],
+                      "patterns": [vars(p) for p in patterns]})
+    return {"cases": cases}
+
+
 if __name__ == "__main__":
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(build()))
+    OUTPUT.with_name("insights.json").write_text(json.dumps(build_insights()))
     print(f"wrote {OUTPUT}")

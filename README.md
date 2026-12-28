@@ -28,6 +28,13 @@ python evaluate.py ../data/labels/clip.truth.csv ../data/output/clip/shots.csv
 Run `python make_fixtures.py` after changing shot logic or `config/pipeline.json`;
 the Swift tests compare against its output.
 
+## YouTube search (optional)
+
+Without a key the Videos screen shows the list in `ios/ShotTracker/Videos/videos.json`.
+For live search, make a key in the Google Cloud console, restrict it to the YouTube Data
+API v3, and save it as `ios/ShotTracker/Videos/youtube.key` (git-ignored). Anyone with the
+built app can extract the key, so do not ship it publicly.
+
 ## iOS
 
 Open `ios/ShotTracker.xcodeproj`, pick your team under Signing, choose the iPhone, Run.

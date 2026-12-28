@@ -7,11 +7,13 @@ struct HistoryView: View {
     @Binding var recording: Bool
     let onGuide: () -> Void
     @State private var confirmingClear = false
+    @State private var coaching = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
                 summary.frame(height: 230)
+                if !sessions.isEmpty { shortcuts }
                 if !sessions.isEmpty {
                     HStack {
                         Text("Sessions").font(.title3.bold())
@@ -52,6 +54,9 @@ struct HistoryView: View {
             .foregroundStyle(Theme.ink)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .fullScreenCover(isPresented: $recording) { SessionFlowView() }
+            .sheet(isPresented: $coaching) { CoachView(facts: CoachFacts(sessions: sessions)) }
+            // The coach never talks over a recording.
+            .onChange(of: recording) { if recording { coaching = false } }
             .confirmationDialog("Clear all sessions?", isPresented: $confirmingClear,
                                 titleVisibility: .visible) {
                 Button("Delete all sessions and videos", role: .destructive) {
@@ -88,6 +93,23 @@ struct HistoryView: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(Theme.hero, in: .rect(cornerRadius: Theme.radius))
+    }
+
+    private var shortcuts: some View {
+        HStack(spacing: 8) {
+            NavigationLink { InsightsView() } label: { shortcut("Insights", "chart.dots.scatter") }
+            Button { coaching = true } label: { shortcut("Coach", "bubble.left.fill") }
+            NavigationLink { VideosView(topic: Pattern.find(in: sessions).first(where: \.isWeakness)?.topic ?? .form) }
+                label: { shortcut("Videos", "play.rectangle.fill") }
+        }
+    }
+
+    private func shortcut(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: 28)
+            .card(padding: 10)
     }
 
     private func row(_ session: SessionRecord) -> some View {

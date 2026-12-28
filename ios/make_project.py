@@ -28,6 +28,8 @@ app = {"PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "com.jaden
        "CODE_SIGN_STYLE": "Automatic", "GENERATE_INFOPLIST_FILE": "YES",
        "MARKETING_VERSION": "0.1", "CURRENT_PROJECT_VERSION": "1",
        "INFOPLIST_KEY_NSCameraUsageDescription": "The camera records your shooting session on this phone.",
+       "INFOPLIST_KEY_NSMicrophoneUsageDescription": "The microphone hears your questions to the coach. Nothing is recorded or sent.",
+       "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription": "Your questions to the coach are turned into text on this phone.",
        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeRight",
        "INFOPLIST_KEY_UIRequiresFullScreen": "YES",

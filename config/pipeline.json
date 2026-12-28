@@ -100,5 +100,15 @@
     "refine_count": 32,
     "min_find_support": 0.68,
     "min_circle_depth_px": 30
+  },
+  "insights": {
+    "min_attempts": 8,
+    "min_z": 2.3,
+    "side_angle_deg": 30,
+    "late_fraction": 0.33,
+    "quick_gap_s": 6,
+    "double_count_s": 2,
+    "balance_min_shots": 30,
+    "balance_share": 0.1
   }
 }
