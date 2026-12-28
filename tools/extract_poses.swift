@@ -27,6 +27,11 @@ let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
 reader.add(output)
 reader.startReading()
 
+let joints: [String: VNHumanBodyPoseObservation.JointName] = [
+    "left_shoulder": .leftShoulder, "right_shoulder": .rightShoulder,
+    "left_elbow": .leftElbow, "right_elbow": .rightElbow, "left_wrist": .leftWrist, "right_wrist": .rightWrist,
+    "left_hip": .leftHip, "right_hip": .rightHip, "left_knee": .leftKnee, "right_knee": .rightKnee,
+    "left_ankle": .leftAnkle, "right_ankle": .rightAnkle]
 var frames: [[String: Any]] = []
 var index = 0
 var first: Double?
@@ -43,7 +48,11 @@ while let sample = output.copyNextSampleBuffer() {
         let pixel = { (p: VNRecognizedPoint) in [p.location.x * width, (1 - p.location.y) * height] }
         let all = points.values.map(pixel)
         let xs = all.map { $0[0] }, ys = all.map { $0[1] }
+        let named = Dictionary(uniqueKeysWithValues: joints.compactMap { name, joint in
+            points[joint].map { (name, pixel($0)) }
+        })
         return ["box": [xs.min()!, ys.min()!, xs.max()!, ys.max()!],
+                "joints": named,
                 "hands": [points[.leftWrist], points[.rightWrist]].compactMap { $0.map(pixel) },
                 "ankles": [points[.leftAnkle], points[.rightAnkle]].compactMap { $0.map(pixel) }]
     }
