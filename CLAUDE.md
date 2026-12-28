@@ -6,7 +6,7 @@ ShotVision is a free, native iOS basketball shot-tracking app for solo half-cour
 
 The v1 app uses a stationary iPhone camera to track makes, misses, and shot zones (3PT, midrange, layup) during a session. It processes footage on-device, stores session data locally, and displays results and a half-court shot chart.
 
-The primary v1 target is the Product Owner's iPhone 17, installed directly from Xcode. The app is intended to work offline and does not require accounts, cloud sync, analytics, or a network connection.
+The primary v1 target is the Product Owner's iPhone 17, installed directly from Xcode. The app works offline and does not require accounts, cloud sync, analytics, or a network connection. YouTube search and playback are the only features that use the internet, when it is available.
 
 ## 2. Roles and collaboration
 
@@ -50,6 +50,7 @@ Prioritize the PRD's v1 must-haves:
 - Live on-device processing and ball/rim overlay.
 - Results with totals, percentages by zone, and a shot chart.
 - Local-only session history.
+- Insights, an on-device AI coach with optional voice, YouTube videos, and validated form analysis (added Dec 28, 2026).
 
 Do not implement v1 non-goals unless Jaden explicitly changes scope. These include multiplayer (1v1/3v3), handheld or moving cameras, low-light mode, full-court tracking, defensive statistics, accounts, cloud sync, sharing, and public App Store/TestFlight distribution.
 
@@ -65,7 +66,7 @@ Should-have features must not displace must-haves or jeopardize the accuracy gat
 - In live processing, prefer dropping stale frames over building a queue that makes the overlay lag behind the action.
 - Keep pipeline stages modular and testable without UI code where practical.
 - Avoid unnecessary third-party dependencies. Explain and get approval before adding a dependency that changes the chosen stack or project maintenance burden.
-- Keep all v1 processing and session data on-device. Do not add network services, telemetry, analytics, or cloud storage.
+- Keep all v1 processing and session data on-device. Do not add network services, telemetry, analytics, or cloud storage. The one exception is YouTube search and playback, which may send only a general topic, never stats, footage, names, or coach conversations.
 
 ## 6. Development workflow
 
