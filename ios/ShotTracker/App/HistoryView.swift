@@ -8,6 +8,11 @@ struct HistoryView: View {
     let onGuide: () -> Void
     @State private var confirmingClear = false
     @State private var coaching = false
+    @State private var place: Place?
+
+    private enum Place: Hashable {
+        case insights, videos(VideoTopic), session(SessionRecord)
+    }
 
     var body: some View {
         NavigationStack {
@@ -18,7 +23,7 @@ struct HistoryView: View {
                     HStack {
                         Text("Sessions").font(.title3.bold())
                         Spacer()
-                        Button("Clear all", role: .destructive) { confirmingClear = true }
+                        Button("Clear all", role: .destructive) { leaveCoach { confirmingClear = true } }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.miss)
                             .frame(minHeight: 44)
@@ -27,10 +32,8 @@ struct HistoryView: View {
                 }
                 List {
                     ForEach(sessions) { session in
-                        row(session)
-                            .background {  // keeps the list's chevron off the card
-                                NavigationLink("") { ResultsView(session: session) }.opacity(0)
-                            }
+                        Button { leaveCoach { place = .session(session) } } label: { row(session) }
+                            .buttonStyle(.plain)
                             .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
@@ -45,7 +48,7 @@ struct HistoryView: View {
                                                description: Text("Prop the phone up and start one."))
                     }
                 }
-                Button("New session", systemImage: "plus") { recording = true }
+                Button("New session", systemImage: "plus") { leaveCoach { recording = true } }
                     .buttonStyle(PrimaryButtonStyle())
             }
             .padding(.horizontal, 20)
@@ -53,6 +56,13 @@ struct HistoryView: View {
             .background(Theme.ground.ignoresSafeArea())
             .foregroundStyle(Theme.ink)
             .toolbarVisibility(.hidden, for: .navigationBar)
+            .navigationDestination(item: $place) { place in
+                switch place {
+                case .insights: InsightsView()
+                case .videos(let topic): VideosView(topic: topic)
+                case .session(let session): ResultsView(session: session)
+                }
+            }
             .fullScreenCover(isPresented: $recording) { SessionFlowView() }
             .sheet(isPresented: $coaching) { CoachView(profile: PlayerProfile(records: sessions)) }
             // The coach never talks over a recording.
@@ -76,7 +86,7 @@ struct HistoryView: View {
                 HStack {
                     Text("ShotVision").font(.title2.bold())
                     Spacer()
-                    Button(action: onGuide) {
+                    Button { leaveCoach(onGuide) } label: {
                         CircleIcon(symbol: "questionmark", fill: .white.opacity(0.18), tint: .white)
                     }
                     .accessibilityLabel("How it works")
@@ -97,11 +107,17 @@ struct HistoryView: View {
 
     private var shortcuts: some View {
         HStack(spacing: 8) {
-            NavigationLink { InsightsView() } label: { shortcut("Insights", "chart.dots.scatter") }
+            Button { leaveCoach { place = .insights } } label: { shortcut("Insights", "chart.dots.scatter") }
             Button { coaching = true } label: { shortcut("Coach", "bubble.left.fill") }
-            NavigationLink { VideosView(topic: PlayerProfile(records: sessions).topic) }
+            Button { leaveCoach { place = .videos(PlayerProfile(records: sessions).topic) } }
                 label: { shortcut("Videos", "play.rectangle.fill") }
         }
+    }
+
+    /// The coach card leaves the screen behind it usable, so going anywhere else puts it away.
+    private func leaveCoach(_ go: () -> Void) {
+        coaching = false
+        go()
     }
 
     private func shortcut(_ title: String, _ symbol: String) -> some View {
