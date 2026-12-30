@@ -50,7 +50,7 @@ Prioritize the PRD's v1 must-haves:
 - Live on-device processing and ball/rim overlay.
 - Results with totals, percentages by zone, and a shot chart.
 - Local-only session history.
-- Insights, an on-device AI coach with optional voice, YouTube videos, and validated form analysis (added Dec 28, 2026).
+- Insights, an on-device AI coach with optional voice, YouTube videos, and form analysis, marked Beta until validated (added Dec 28, 2026).
 
 Do not implement v1 non-goals unless Jaden explicitly changes scope. These include multiplayer (1v1/3v3), handheld or moving cameras, low-light mode, full-court tracking, defensive statistics, accounts, cloud sync, sharing, and public App Store/TestFlight distribution.
 

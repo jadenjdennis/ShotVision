@@ -63,7 +63,7 @@ final class Coach {
             Answer the exact question first, using their own spots and numbers from above.
             Never write a number that is not above. If the facts do not answer something, say so plainly.
             When you suggest practice, use the workout above. Do not make up another one.
-            Do not give advice about body position or technique; you have never seen the player shoot.
+            Do not give advice about body position or technique beyond the form lines above.
             Only talk about basketball practice.
             """)
     }
@@ -71,7 +71,7 @@ final class Coach {
     func ask(_ question: String) async {
         let question = String(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
         guard !question.isEmpty, !thinking else { return }
-        if let fixed = CoachTips.injury(question) ?? CoachTips.form(question) ?? CoachTips.answer(question, profile) {
+        if let fixed = CoachTips.injury(question) ?? CoachTips.form(question, profile) ?? CoachTips.answer(question, profile) {
             turn = fixed
             return
         }

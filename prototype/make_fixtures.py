@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "prototype" / "tests"))
 
 from scenarios import PAINT, RIM_LEFT, RIM_RIGHT, SCENARIOS, sample  # noqa: E402
 from shotvision.config import load_config  # noqa: E402
+from shotvision.form import FormShot, Reading, find_form_patterns, measure  # noqa: E402
 from shotvision.insights import SavedShot, find_patterns  # noqa: E402
 from shotvision.pipeline import Calibration, Pipeline  # noqa: E402
 from shotvision.types import Detection, Person  # noqa: E402
@@ -68,8 +69,43 @@ def build_insights():
     return {"cases": cases}
 
 
+def build_form():
+    """Made-up joints and made-up players with form habits."""
+    rng = random.Random(11)
+    names = [f"{s}_{n}" for s in ("left", "right") for n in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle")]
+    windows = []
+    for _ in range(6):
+        place = {n: [rng.uniform(-1, 1) for _ in range(3)] for n in names}
+        frames = []
+        for i in range(40):
+            joints = {n: [round(v + rng.gauss(0, 0.05), 3) for v in p] for n, p in place.items() if rng.random() > 0.1}
+            frames.append((i / 30, joints))
+        readings = measure(frames, 1.0, "right")
+        windows.append({"frames": [{"t": t, "joints": j} for t, j in frames],
+                        "readings": {k: vars(r) for k, r in readings.items()}})
+    cases = []
+    for _ in range(16):
+        loose, shift, wild = rng.choice((0, 14)), rng.choice((0, 7)), rng.choice((0, 9))
+        sessions = []
+        for number in range(2):
+            shots = []
+            for x in (-20, -10, 0, 10, 20):
+                for _ in range(15):
+                    made = rng.random() < 0.4
+                    knee = rng.gauss(100 + 30 * number + (0 if made else shift), 5 + loose * (x == 0))
+                    elbow = rng.gauss(80, 5 + (0 if made else wild))
+                    shots.append(FormShot(x + rng.random(), 10 + rng.random(), made,
+                                          Reading(knee, rng.uniform(0, 14)) if rng.random() > 0.05 else None, Reading(elbow, 2)))
+            sessions.append(shots)
+        cases.append({"sessions": [[{"x": s.x, "y": s.y, "made": s.made, "knee": s.knee and vars(s.knee),
+                                     "elbow": vars(s.elbow)} for s in shots] for shots in sessions],
+                      "patterns": [vars(p) for p in find_form_patterns(sessions, load_config()["form"])]})
+    return {"windows": windows, "cases": cases}
+
+
 if __name__ == "__main__":
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(build()))
     OUTPUT.with_name("insights.json").write_text(json.dumps(build_insights()))
+    OUTPUT.with_name("form.json").write_text(json.dumps(build_form()))
     print(f"wrote {OUTPUT}")

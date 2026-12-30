@@ -31,6 +31,13 @@ final class ShotRecord {
     var confidence: Double
     var nearLine: Bool
     var editedByUser = false
+    /// Body form, read from the video after the session. `gap` says how far two readings of the
+    /// same shot differ. `formHand` is the hand it was read for; nil until it has been read.
+    var formHand: String?
+    var kneeBend: Double?
+    var kneeGap: Double?
+    var elbowBend: Double?
+    var elbowGap: Double?
 
     init(_ shot: ShotEvent) {
         releaseTime = shot.releaseTime

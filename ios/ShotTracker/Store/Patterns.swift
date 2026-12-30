@@ -1,12 +1,14 @@
 import Foundation
 
 /// One saved shot, with only what the pattern search needs.
-struct SavedShot {
+struct SavedShot: Equatable {
     let time: Double  // seconds into the session
     let zone: Zone
     let made: Bool
     var x: Double?  // court feet, nil when the shooter was not found
     var y: Double?
+    var knee: FormReading?
+    var elbow: FormReading?
 }
 
 /// Something the player's own shots say about how they play.
@@ -170,8 +172,11 @@ extension Pattern {
 
 extension SessionRecord {
     var savedShots: [SavedShot] {
-        shots.map { SavedShot(time: $0.releaseTime, zone: Zone(rawValue: $0.zone) ?? .unknown,
-                              made: $0.result == ShotResult.make.rawValue, x: $0.courtX, y: $0.courtY) }
+        let hand = UserDefaults.standard.string(forKey: ShootingHand.key)
+        return shots.map { SavedShot(time: $0.releaseTime, zone: Zone(rawValue: $0.zone) ?? .unknown,
+                              made: $0.result == ShotResult.make.rawValue, x: $0.courtX, y: $0.courtY,
+                              knee: FormReading($0.kneeBend, $0.kneeGap), // The other arm's elbow says nothing about the shot.
+                              elbow: $0.formHand == hand ? FormReading($0.elbowBend, $0.elbowGap) : nil) }
     }
 }
 

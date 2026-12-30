@@ -13,7 +13,8 @@ struct PlayerProfile {
         /// Points a shot from here brings on average. Lets threes and twos be compared fairly.
         var points: Double { rate * (zone == .three ? 3 : 2) }
         var pointsText: String { String(format: "%.1f", points) }
-        var name: String {
+        var name: String { Self.name(zone, side) }
+        static func name(_ zone: Zone, _ side: Pattern.Side?) -> String {
             let shot = switch zone {
             case .layup: "layups"
             case .midrange: "midrange"
@@ -47,9 +48,13 @@ struct PlayerProfile {
     /// Makes on the first two shots at a new spot, against the later ones there.
     let arriving: (first: Stats, later: Stats)?
     let patterns: [Pattern]
+    /// Form is Beta: consistent, but not checked against true joint angles.
+    let form: [FormPattern]
+    let formShots: Int  // read clearly enough to use
 
     /// `sessions` is oldest first.
-    init(sessions: [Session], settings: PipelineConfig.InsightSettings) {
+    init(sessions: [Session], settings: PipelineConfig.InsightSettings,
+         formSettings: PipelineConfig.FormSettings = PipelineConfig.bundled().form) {
         let clean = sessions.map { session in
             Session(court: session.court, shots: Pattern.withoutDoubles(session.shots.sorted { $0.time < $1.time }, settings))
         }.filter { !$0.shots.isEmpty }
@@ -58,6 +63,11 @@ struct PlayerProfile {
             Stats(shots.map { ($0.zone.rawValue, ($0.made ? ShotResult.make : .miss).rawValue) })
         }
         patterns = Pattern.find(in: clean.map(\.shots), settings: settings)
+        // Misses that vary less than makes are nothing the player can use.
+        form = FormPattern.find(in: clean.map(\.shots), settings: formSettings).filter { $0.kind != .vary || $0.t > 0 }
+        formShots = shots.filter { shot in
+            [shot.knee, shot.elbow].contains { ($0?.gap ?? .infinity) <= formSettings.max_gap_deg }
+        }.count
         total = stats(shots)
         last = clean.last.map { stats($0.shots) }
         before = clean.count > 1 ? stats(clean.dropLast().flatMap(\.shots)) : nil
@@ -144,6 +154,7 @@ extension PlayerProfile {
         }
         if let fades { lines.append("Fades late: \(fades.detail)") }
         if let rushes { lines.append("Quick shots cost makes: \(rushes.detail)") }
+        for pattern in form.prefix(2) { lines.append("Form, still in beta: \(pattern.title). \(pattern.detail)") }
         if let last, let before, let now = last.percentage, let then = before.percentage {
             lines.append("Last session \(now)%, earlier sessions \(then)%")
         } else {

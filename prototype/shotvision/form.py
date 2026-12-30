@@ -1,47 +1,63 @@
-"""Body form around the release, from 2D pose joints. Not shown in the app until validated.
+"""Body form around the release, from Apple's 3D pose joints (tools/extract_poses_3d.swift).
 
-One camera sees a flat projection, so an angle is only comparable between shots taken from
-about the same spot. Nothing here is a true 3D angle.
+The absolute angles are off (a straight elbow can read 120), and by an amount that depends on
+where the camera is. So a shot is only ever compared with the player's other shots from the
+same spot, never with a textbook. Ported to ios/ShotTracker/Form. Change this file first.
 """
 
 import math
 from dataclasses import dataclass
+from statistics import mean, median, variance
 
-BEFORE_S = 1.0  # the dip and rise before the release
-AFTER_S = 0.25  # the arm finishes extending just after the ball leaves
+METRICS = ("knee", "elbow")
 
 
 @dataclass(frozen=True)
-class Form:
-    side: str  # shooting arm
-    elbow_bend: float = None  # smallest elbow angle before the release, degrees
-    elbow_release: float = None  # largest elbow angle around the release, degrees
-    knee_bend: float = None  # smallest knee angle before the release, degrees
-    release_height: float = None  # wrist above shoulder, in torso lengths
+class Reading:
+    value: float  # degrees at the deepest bend before the release
+    gap: float  # difference between two readings of this shot, from alternate frames (and crops)
+
+
+@dataclass(frozen=True)
+class FormShot:
+    x: float  # court feet
+    y: float
+    made: bool
+    knee: Reading = None
+    elbow: Reading = None
+
+
+@dataclass(frozen=True)
+class FormPattern:
+    kind: str  # "spot": how much one spot varies; "vary": misses vary against makes; "shift": misses bend against makes
+    metric: str
+    spot: tuple  # court feet, None when it covers every spot
+    mine: float  # degrees from the player's own middle, for the spot or for the misses
+    others: float  # the same for the shots it is compared with
+    shots: int  # how many shots `mine` is from
+    t: float  # noise units; above 0 means more varied, or for "shift" less bend
 
 
 def angle(a, b, c):
-    """Degrees at b."""
-    one, two = math.atan2(a[1] - b[1], a[0] - b[0]), math.atan2(c[1] - b[1], c[0] - b[0])
-    turn = abs(math.degrees(one - two)) % 360
-    return min(turn, 360 - turn)
+    """Degrees at b, in 3D."""
+    u, v = [p - q for p, q in zip(a, b)], [p - q for p, q in zip(c, b)]
+    size = math.hypot(*u) * math.hypot(*v)
+    if size == 0:
+        return None
+    return math.degrees(math.acos(max(-1, min(1, sum(p * q for p, q in zip(u, v)) / size))))
 
 
-def _joint_angle(joints, side, names):
+def _joint(joints, side, names):
     points = [joints.get(f"{side}_{n}") for n in names]
     return None if None in points else angle(*points)
 
 
-def _torso(joints):
-    sizes = [math.dist(joints[f"{s}_shoulder"], joints[f"{s}_hip"]) for s in ("left", "right")
-             if f"{s}_shoulder" in joints and f"{s}_hip" in joints]
-    return sum(sizes) / len(sizes) if sizes else None
-
-
-def _second(values, largest=False):
-    """Second most extreme value, so one bad frame cannot set the result."""
-    values = sorted((v for v in values if v is not None), reverse=largest)
-    return values[1] if len(values) > 2 else None
+def _deepest(series):
+    """Smallest value after a 5-frame median, so one bad frame cannot set it."""
+    known = [v for v in series if v is not None]
+    if len(known) < 5:
+        return None
+    return min(median(known[max(0, i - 2):i + 3]) for i in range(len(known)))
 
 
 def follow(frames, feet, release):
@@ -76,29 +92,86 @@ def follow(frames, feet, release):
     return sorted(track, key=lambda item: item[0])
 
 
-def measure(frames, feet, release):
-    """frames: [(time, people)] with "box" and "joints" per person. None if the shooter is lost."""
-    window = [(t, p) for t, p in frames if release - BEFORE_S <= t <= release + AFTER_S]
-    track = follow(window, feet, release)
-    if not track:
-        return None
-    near = [p["joints"] for t, p in track if abs(t - release) <= AFTER_S]
+def measure(frames, release, hand):
+    """frames: [(time, joints)]. Returns {"knee": Reading, "elbow": Reading}, without any it cannot read."""
+    before = [joints for time, joints in frames if time <= release + 0.05]
 
-    def lift(joints, side):
-        wrist, shoulder, torso = joints.get(f"{side}_wrist"), joints.get(f"{side}_shoulder"), _torso(joints)
-        return (shoulder[1] - wrist[1]) / torso if wrist and shoulder and torso else None
+    def knee(joints):
+        both = [a for a in (_joint(joints, s, ("hip", "knee", "ankle")) for s in ("left", "right")) if a is not None]
+        return mean(both) if both else None
 
-    lifts = {s: _second([lift(j, s) for j in near], largest=True) for s in ("left", "right")}
-    known = {s: v for s, v in lifts.items() if v is not None}
-    if not known:
-        return None
-    side = max(known, key=known.get)
-    before = [p["joints"] for t, p in track if t <= release]
-    arm, leg = ("shoulder", "elbow", "wrist"), ("hip", "knee", "ankle")
-    knees = [min((a for a in (_joint_angle(j, s, leg) for s in ("left", "right")) if a is not None),
-                 default=None) for j in before]
-    return Form(side,
-                elbow_bend=_second([_joint_angle(j, side, arm) for j in before]),
-                elbow_release=_second([_joint_angle(j, side, arm) for j in near], largest=True),
-                knee_bend=_second(knees),
-                release_height=known[side])
+    readings = {}
+    for name, series in (("knee", [knee(j) for j in before]),
+                         ("elbow", [_joint(j, hand, ("shoulder", "elbow", "wrist")) for j in before])):
+        whole, even, odd = _deepest(series), _deepest(series[::2]), _deepest(series[1::2])
+        if None not in (whole, even, odd):
+            readings[name] = Reading(whole, abs(even - odd))
+    return readings
+
+
+def _near(a, b, settings):
+    return math.dist((a.x, a.y), (b.x, b.y)) < settings["spot_ft"]
+
+
+def _strays(sessions, metric, settings):
+    """Per spot: [first shot there, [(degrees from the middle, made)], [gaps]]. The middle is taken within
+    one session, because the camera stands somewhere else in the next one."""
+    spots = []
+    for session in sessions:
+        groups = []
+        for shot in session:
+            reading = getattr(shot, metric)
+            if reading is None or reading.gap > settings["max_gap_deg"]:
+                continue
+            home = next((g for g in groups if _near(g[0], shot, settings)), None)
+            if home is None:
+                groups.append([shot])
+            else:
+                home.append(shot)
+        for group in groups:
+            if len(group) < settings["min_shots"]:
+                continue
+            readings = [getattr(s, metric) for s in group]
+            middle = median(r.value for r in readings)
+            gaps = [r.gap for r in readings]
+            stray = [(r.value - middle, s.made) for r, s in zip(readings, group)]
+            home = next((s for s in spots if _near(s[0], group[0], settings)), None)
+            if home is None:
+                spots.append([group[0], stray, gaps])
+            else:
+                home[1].extend(stray)
+                home[2].extend(gaps)
+    return spots
+
+
+def _t(a, b):
+    """Pooled, not Welch: a small group that happens to agree would otherwise look certain."""
+    pooled = ((len(a) - 1) * variance(a) + (len(b) - 1) * variance(b)) / (len(a) + len(b) - 2)
+    return (mean(a) - mean(b)) / math.sqrt(pooled * (1 / len(a) + 1 / len(b))) if pooled > 0 else 0.0
+
+
+def find_form_patterns(sessions, settings):
+    """Where the player's own shots differ from each other, strongest first."""
+    found = []
+    for metric in METRICS:
+        spots = _strays(sessions, metric, settings)
+        if not spots:
+            continue
+
+        def compare(kind, spot, mine, rest, gaps):
+            if min(len(mine), len(rest)) < settings["min_shots"]:
+                return
+            t, a, b = _t(mine, rest), mean(mine), mean(rest)
+            # The camera reads some spots worse than others, so the noise is that spot's own.
+            size = abs(a - b) if kind == "shift" else max(a, b) / 2
+            if abs(t) >= settings["min_t"] and size >= mean(gaps):
+                found.append(FormPattern(kind, metric, spot, a, b, len(mine), t))
+
+        for i, (first, stray, gaps) in enumerate(spots):
+            rest = [abs(d) for j, (_, other, _) in enumerate(spots) if j != i for d, _ in other]
+            compare("spot", (first.x, first.y), [abs(d) for d, _ in stray], rest, gaps)
+        every = [s for _, stray, _ in spots for s in stray]
+        gaps = [g for _, _, spot_gaps in spots for g in spot_gaps]
+        compare("vary", None, [abs(d) for d, made in every if not made], [abs(d) for d, made in every if made], gaps)
+        compare("shift", None, [d for d, made in every if not made], [d for d, made in every if made], gaps)
+    return sorted(found, key=lambda p: -abs(p.t))

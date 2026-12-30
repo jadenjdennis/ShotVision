@@ -14,7 +14,7 @@ struct CoachTurn: Equatable {
 /// all here: a small model asked to make up a drill gives vague or senseless ones.
 enum CoachTips {
     static let workout = "Build me a workout", why = "Why that spot?", good = "What am I good at?"
-    static let progress = "Am I improving?", more = "What else?"
+    static let progress = "Am I improving?", more = "What else?", myForm = "How's my form?"
 
     static func opening(_ p: PlayerProfile) -> CoachTurn {
         if p.total.attempts == 0 {
@@ -31,7 +31,7 @@ enum CoachTips {
         } else if let arriving = p.arriving {
             text += " You also start cold at new spots: \(arriving.first.percentage!)% on your first two shots, \(arriving.later.percentage!)% after."
         }
-        return CoachTurn(text: text, choices: [workout, why, good])
+        return CoachTurn(text: text, choices: [workout, why] + (p.formShots > 0 ? [myForm] : []) + [good])
     }
 
     /// Nil when the question is not one of these.
@@ -63,12 +63,15 @@ enum CoachTips {
     private static func plan(_ p: PlayerProfile) -> CoachTurn {
         guard let focus = p.focus, let best = p.best else { return opening(p) }
         let sets = 4, each = 6
+        // A form cue only where it was seen: at this spot, or on misses everywhere.
+        let cue = p.form.first { $0.isWeakness && ($0.place == nil || $0.place == focus.name) }?.cue
         let move = focus.zone == .three ? p.feetBehindLine : nil
         var steps = [
             CoachStep(title: "Warm up: \(best.name)", detail: "10 shots from your best spot (\(best.percent)%)."),
             CoachStep(title: "Main: \(focus.name)",
                       detail: "\(sets) sets of \(each), a minute between. "
                         + (move.map { "Move in about \($0) ft from where you usually shoot. " } ?? "")
+                        + (cue.map { "\($0) " } ?? "")
                         + "Goal: \(goal(focus, of: each)) of \(each); \(usual(focus, of: each))."),
         ]
         if p.fades != nil {
@@ -145,11 +148,28 @@ enum CoachTips {
                          choices: [])
     }
 
-    /// Form is not measured yet, and the model's own technique advice is not reliable.
-    static func form(_ question: String) -> CoachTurn? {
-        guard question.lowercased().contains(/\b(form|elbow|wrist|knees?|arms?|hands?|feet|footwork|release|stance|follow.through)\b/)
+    /// Answered here, never by the model, whose own technique advice is not reliable.
+    static func form(_ question: String, _ p: PlayerProfile) -> CoachTurn? {
+        let asked = question.lowercased()
+        guard asked.contains(/\b(form|elbow|wrist|knees?|arms?|hands?|feet|footwork|release|stance|follow.through)\b/)
         else { return nil }
-        return CoachTurn(text: "I can't see your form yet, only where you shoot from and what goes in. A pro's video is the best way to compare.",
-                         choices: [workout, good])
+        let next = [workout, good]
+        if !asked.contains(/\b(form|elbow|knees?|arms?)\b/) {
+            return CoachTurn(text: "I only read knee and elbow bend so far. For the rest, a pro's video is the best way to compare.",
+                             choices: [myForm] + next)
+        }
+        guard p.formShots > 0 else {
+            return CoachTurn(text: "I haven't read your form yet. I do that from the video after a session, while the app is open.",
+                             choices: next)
+        }
+        // The part they asked about first, then whatever stands out most.
+        let metric: FormPattern.Metric? = asked.contains(/\bknees?\b/) ? .knee : asked.contains(/\b(elbow|arms?)\b/) ? .elbow : nil
+        guard let found = p.form.first(where: { metric == nil || $0.metric == metric }) else {
+            let what = switch metric { case .knee: "knee bend"; case .elbow: "elbow bend"; case nil: "knee and elbow bend" }
+            return CoachTurn(text: "I compared your \(what) on \(p.formShots) shots, and nothing clearly separates your makes from your misses. More shots from the same spots will sharpen this. Form is still in beta.",
+                             choices: next)
+        }
+        let cue = found.isWeakness ? " \(found.cue)" : ""
+        return CoachTurn(text: "\(found.title). \(found.detail)\(cue) Form is still in beta.", choices: next)
     }
 }

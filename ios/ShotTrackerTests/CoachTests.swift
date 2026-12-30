@@ -75,11 +75,34 @@ final class CoachTests: XCTestCase {
 
     func testInjuryAndFormGetFixedAnswers() {
         XCTAssertNotNil(CoachTips.injury("My knee hurts when I land"))
-        XCTAssertNotNil(CoachTips.form("What did my elbow look like?"))
+        XCTAssertNotNil(CoachTips.form("What did my elbow look like?", player))
         for choice in [CoachTips.workout, CoachTips.why, CoachTips.good, CoachTips.progress, CoachTips.more] {
             XCTAssertNil(CoachTips.injury(choice))
-            XCTAssertNil(CoachTips.form(choice))
+            XCTAssertNil(CoachTips.form(choice, player))
         }
+    }
+
+    func testFormCoachingUsesWhatWasMeasured() throws {
+        XCTAssertTrue(try XCTUnwrap(CoachTips.form(CoachTips.myForm, player)).text.contains("haven't read"))
+        func profile(missesBendLess less: Double) -> PlayerProfile {
+            let shots = shots(.midrange, -11, 9, 11, of: 20, from: 0) + shots(.three, 0, 23, 6, of: 30, from: 800)
+            return PlayerProfile(sessions: [.init(court: .highSchool, shots: shots.enumerated().map { i, shot in
+                var shot = shot
+                shot.knee = FormReading(value: 100 + Double(i * 7 % 9) + (shot.made ? 0 : less), gap: 2)
+                shot.elbow = FormReading(value: 80 + Double(i * 5 % 9), gap: 2)
+                return shot
+            })], settings: settings)
+        }
+        let habit = profile(missesBendLess: 10)
+        XCTAssertEqual(habit.form.first?.title, "You bend your knees less on misses")
+        for (profile, words) in [(habit, "knees less on misses"), (profile(missesBendLess: 0), "nothing clearly separates")] {
+            let turn = try XCTUnwrap(CoachTips.form(CoachTips.myForm, profile))
+            XCTAssertTrue(turn.text.contains(words), turn.text)
+            XCTAssertLessThanOrEqual(turn.text.split(separator: " ").count, CoachGuard.wordLimit, turn.text)
+            XCTAssertTrue(CoachTips.opening(profile).choices.contains(CoachTips.myForm))
+        }
+        XCTAssertTrue(try XCTUnwrap(CoachTips.answer(CoachTips.workout, habit)).steps[1].detail.contains("Sit a little deeper"))
+        XCTAssertTrue(try XCTUnwrap(CoachTips.form("How is my wrist?", habit)).text.contains("only read knee and elbow"))
     }
 
     func testSpeechIsSplitIntoSentences() {

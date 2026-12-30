@@ -110,5 +110,11 @@
     "double_count_s": 2,
     "balance_min_shots": 30,
     "balance_share": 0.1
+  },
+  "form": {
+    "spot_ft": 4,
+    "min_shots": 7,
+    "min_t": 3.0,
+    "max_gap_deg": 12
   }
 }
