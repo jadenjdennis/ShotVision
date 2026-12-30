@@ -15,20 +15,11 @@ struct RecordingView: View {
                 let fit = ImageFit(image: CGSize(width: 1920, height: 1080), view: size)
                 let calibration = live.calibration ?? runner.calibration
                 // Court lines, so a bad calibration is visible while there is time to redo it.
-                if let toImage = calibration.toCourt?.inverse {
-                    func path(_ points: [CGPoint], closed: Bool = false) -> Path {
-                        var p = Path()
-                        p.addLines(points.compactMap(toImage.project).map(fit.toView))
-                        if closed { p.closeSubpath() }
-                        return p
-                    }
-                    let type = calibration.courtType
-                    context.stroke(path(CourtGeometry.threePointLine(type)),
-                                   with: .color(.green.opacity(0.6)), lineWidth: 1)
-                    context.stroke(path(CourtGeometry.paintCorners(type), closed: true),
-                                   with: .color(.green.opacity(0.6)), lineWidth: 1)
-                    context.stroke(path(CourtGeometry.freeThrowArc()),
-                                   with: .color(.green.opacity(0.6)), lineWidth: 1)
+                let lines = calibration.outline
+                for run in lines.three + lines.key + lines.circle {
+                    var path = Path()
+                    path.addLines(run.map(fit.toView))
+                    context.stroke(path, with: .color(.green.opacity(0.6)), lineWidth: 1)
                 }
                 let rim = calibration.rim
                 var line = Path()
