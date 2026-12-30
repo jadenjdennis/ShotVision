@@ -46,9 +46,9 @@ final class CoachTests: XCTestCase {
         for question in [CoachTips.workout, CoachTips.why, CoachTips.good, CoachTips.progress, CoachTips.more] {
             let turn = try XCTUnwrap(CoachTips.answer(question, player), question)
             XCTAssertFalse(turn.choices.isEmpty)
-            XCTAssertLessThanOrEqual(turn.text.split(separator: " ").count, CoachGuard.wordLimit, turn.text)
+            XCTAssertLessThanOrEqual(turn.text.split(separator: " ").count, 45, turn.text)
         }
-        XCTAssertLessThanOrEqual(CoachTips.opening(player).text.split(separator: " ").count, CoachGuard.wordLimit)
+        XCTAssertLessThanOrEqual(CoachTips.opening(player).text.split(separator: " ").count, 45)
         XCTAssertNil(CoachTips.answer("How should I split my week?", player))
         // The model once read "9 of 23" as "take 9 shots", so amounts come from the workout.
         XCTAssertEqual(CoachTips.answer("How many shots should I take from the right?", player)?.steps.count, 3)
@@ -61,10 +61,105 @@ final class CoachTests: XCTestCase {
         XCTAssertNotNil(CoachTips.answer(CoachTips.workout, one))
     }
 
-    func testInventedNumbersAreRejected() {
-        let facts = "threes: 7 of 33, 21%"
-        XCTAssertTrue(CoachGuard.numbersAreReal("You made 7 of 33 threes.", allowed: facts))
-        XCTAssertFalse(CoachGuard.numbersAreReal("Practice layups, 22 shots, rest after 10.", allowed: facts))
+    func testOnlyInventedShootingFiguresAreRemoved() {
+        let facts = "threes: made 7 of 33, 21%, worth 0.6 points per shot"
+        for fine in ["You made 7 of 33 threes, which is 21%.", "Do 3 sets of 10 from each spot.", "Aim to make 7 of 10.",
+                     "The rim is 10 feet high.", "Good NBA shooters hit about 38% of threes.", "Bend your knees about 45 degrees.",
+                     "Take 25 shots a day and your legs will adapt."] {
+            XCTAssertFalse(CoachGuard.inventsStats(fine, known: facts), fine)
+        }
+        for made in ["You made 9 of 33 threes.", "You're shooting 45% from deep.", "Your layups are at 80 percent.",
+                     "You hit 12 last time.", "Your threes bring 1.4 points per shot."] {
+            XCTAssertTrue(CoachGuard.inventsStats(made, known: facts), made)
+        }
+        XCTAssertEqual(CoachGuard.withoutInventedStats("You shot 50% today. Keep your elbow in.", known: facts), "Keep your elbow in.")
+    }
+
+    func testAFigureMustBelongToTheSpotItIsGivenFor() {
+        let facts = "midrange from the left: made 11 of 20, 55%\nmidrange from the right: made 8 of 20, 40%"
+        XCTAssertFalse(CoachGuard.inventsStats("You made 8 of 20 midrange from the right.", known: facts))
+        XCTAssertTrue(CoachGuard.inventsStats("Your best is midrange from the left, 8 of 20.", known: facts))
+    }
+
+    func testOnlyWhatFitsTheQuestionIsPutInFrontOfTheModel() {
+        XCTAssertTrue(CoachNotes.patternsCompile)
+        XCTAssertTrue(CoachNotes.matching("What is a pick and roll?").first?.contains("teammate") == true)
+        XCTAssertTrue(CoachNotes.matching("Explain the 3 second rule").contains { $0.hasPrefix("Three-second") })
+        XCTAssertLessThanOrEqual(CoachNotes.matching("left short long elbow threes dribble pass jump").count, 3)
+        for mine in ["How am I doing on threes?", "What should I work on?", "What percentage do I shoot from the corner?",
+                     "Why is my shot off?", "Should I shoot more midrange?"] {
+            XCTAssertTrue(Coach.isPersonal(mine) || CoachTips.isAboutPractice(mine), mine)
+        }
+        for other in ["What is a pick and roll?", "Explain the 3 second rule", "How can I jump higher?", "Who is the goat?"] {
+            XCTAssertFalse(Coach.isPersonal(other), other)
+        }
+    }
+
+    private actor FakeBrain: CoachBrain {
+        var replies: [String]
+        private(set) var seen: [(question: String, instructions: String, history: [CoachMessage])] = []
+        init(_ replies: [String]) { self.replies = replies }
+        func reply(to question: String, instructions: String, history: [CoachMessage]) async throws -> String {
+            seen.append((question, instructions, history))
+            guard !replies.isEmpty else { throw CocoaError(.featureUnsupported) }
+            return replies.removeFirst()
+        }
+    }
+
+    @MainActor
+    func testTypedQuestionsGoToTheModelAndSuggestionsDoNot() async {
+        let brain = FakeBrain(["Flick your wrist.", "Do 3 sets of 10."])
+        let coach = Coach(profile: player, brain: brain, brainProblem: { nil })
+        // Each of these used to get a fixed answer because of one word in it.
+        await coach.ask("What drill fixes my elbow and form?")
+        XCTAssertEqual(coach.latest?.text, "Flick your wrist.")
+        await coach.ask("Which drill is that?")
+        XCTAssertEqual(coach.latest?.text, "Do 3 sets of 10.")
+        await coach.ask(CoachTips.workout, suggested: true)
+        XCTAssertEqual(coach.latest?.steps.count, 3)
+        let seen = await brain.seen
+        XCTAssertEqual(seen.count, 2)
+        XCTAssertEqual(seen[1].history.map(\.text), ["What drill fixes my elbow and form?", "Flick your wrist."])
+        XCTAssertTrue(seen[0].instructions.contains("6 of 30"))
+        XCTAssertFalse(seen[1].instructions.contains("6 of 30"))
+    }
+
+    @MainActor
+    func testInventedStatsAreRetriedAndFailuresAreSaid() async {
+        let brain = FakeBrain(["You made 90% of them.", "You made 6 of 30 threes from straight on."])
+        let coach = Coach(profile: player, brain: brain, brainProblem: { nil })
+        await coach.ask("How are my threes?")
+        XCTAssertEqual(coach.latest?.text, "You made 6 of 30 threes from straight on.")
+        // The brain has run out and throws from here on.
+        await coach.ask("Who invented this wonderful old sport of ours, and in what town was it first played?")
+        XCTAssertTrue(coach.latest!.text.contains("another way"))
+        await coach.ask("I get nervous in games")
+        XCTAssertTrue(coach.latest!.text.contains("Breathe out slowly"))
+        XCTAssertFalse(coach.thinking)
+    }
+
+    @MainActor
+    func testWithoutTheModelTheCoachSaysWhy() async {
+        let coach = Coach(profile: player, brain: FakeBrain([]), brainProblem: { "Turn on Apple Intelligence." })
+        await coach.ask("What is a pick and roll?")
+        XCTAssertEqual(coach.latest?.text, "Turn on Apple Intelligence.")
+        XCTAssertFalse(coach.choices.isEmpty)
+        await coach.ask("My ankle hurts")
+        XCTAssertTrue(coach.latest!.text.contains("rest"))
+    }
+
+    func testSetupAlwaysSaysNothingGoesToTheCloud() {
+        for state in Intelligence.allCases { XCTAssertTrue(state.message.contains("to the cloud"), state.title) }
+        XCTAssertTrue(Intelligence.off.title.hasSuffix("?"))
+    }
+
+    @MainActor
+    func testOldTurnsAreLeftOut() {
+        let long = (0..<40).map { CoachMessage(mine: $0 % 2 == 0, text: String(repeating: "word ", count: 80)) }
+        let kept = Coach.recent(long)
+        XCTAssertLessThanOrEqual(kept.map(\.text.count).reduce(0, +), 3000)
+        XCTAssertEqual(kept.first?.mine, true)
+        XCTAssertEqual(kept.last, long.last)
     }
 
     func testRepliesStayShort() {
@@ -75,6 +170,8 @@ final class CoachTests: XCTestCase {
 
     func testInjuryAndFormGetFixedAnswers() {
         XCTAssertNotNil(CoachTips.injury("My knee hurts when I land"))
+        XCTAssertNil(CoachTips.injury("Do quick shots hurt my percentage?"))
+        XCTAssertNotNil(CoachTips.injury("I hurt my wrist"))
         XCTAssertNotNil(CoachTips.form("What did my elbow look like?", player))
         for choice in [CoachTips.workout, CoachTips.why, CoachTips.good, CoachTips.progress, CoachTips.more] {
             XCTAssertNil(CoachTips.injury(choice))
@@ -98,7 +195,7 @@ final class CoachTests: XCTestCase {
         for (profile, words) in [(habit, "knees less on misses"), (profile(missesBendLess: 0), "nothing clearly separates")] {
             let turn = try XCTUnwrap(CoachTips.form(CoachTips.myForm, profile))
             XCTAssertTrue(turn.text.contains(words), turn.text)
-            XCTAssertLessThanOrEqual(turn.text.split(separator: " ").count, CoachGuard.wordLimit, turn.text)
+            XCTAssertLessThanOrEqual(turn.text.split(separator: " ").count, 45, turn.text)
             XCTAssertTrue(CoachTips.opening(profile).choices.contains(CoachTips.myForm))
         }
         XCTAssertTrue(try XCTUnwrap(CoachTips.answer(CoachTips.workout, habit)).steps[1].detail.contains("Sit a little deeper"))

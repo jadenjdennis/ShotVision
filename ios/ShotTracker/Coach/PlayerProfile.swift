@@ -155,6 +155,9 @@ extension PlayerProfile {
         if let fades { lines.append("Fades late: \(fades.detail)") }
         if let rushes { lines.append("Quick shots cost makes: \(rushes.detail)") }
         for pattern in form.prefix(2) { lines.append("Form, still in beta: \(pattern.title). \(pattern.detail)") }
+        lines.append(formShots == 0 ? "Their form has not been read yet"
+            : form.isEmpty ? "Form, still in beta: knee and elbow bend read on \(formShots) shots, with no clear difference between makes and misses"
+            : "Only knee and elbow bend are read, nothing else about their form")
         if let last, let before, let now = last.percentage, let then = before.percentage {
             lines.append("Last session \(now)%, earlier sessions \(then)%")
         } else {

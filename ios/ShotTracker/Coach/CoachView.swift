@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One reply at a time. Tap a choice, type, or talk. Half height, so the app behind stays usable.
+/// A chat. Tap a suggestion, type, or talk. Half height, so the app behind stays usable.
 struct CoachView: View {
     @State private var coach: Coach
     @State private var voice = CoachVoice()
@@ -18,7 +18,7 @@ struct CoachView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                ScrollView { reply }.scrollBounceBehavior(.basedOnSize)
+                conversation
                 choices
                 entry
             }
@@ -32,7 +32,7 @@ struct CoachView: View {
                     Button(speaks ? "Turn voice off" : "Turn voice on",
                            systemImage: speaks ? "speaker.wave.2.fill" : "speaker.slash") {
                         speaks.toggle()
-                        if speaks { voice.say(coach.turn.text) } else { voice.hush() }
+                        if speaks { voice.say(coach.latest?.text ?? "") } else { voice.hush() }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
@@ -42,35 +42,72 @@ struct CoachView: View {
         .presentationDetents([.medium, .large], selection: $height)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .onChange(of: typing) { if typing { height = .large } }  // room for the keyboard
-        .onAppear { if speaks { voice.say(coach.turn.text) } }
+        .onAppear { if speaks { voice.say(coach.latest?.text ?? "") } }
         .onDisappear { voice.cancel() }
     }
 
-    private var reply: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if voice.listening {
-                Text(voice.heard.isEmpty ? "Listening…" : voice.heard).foregroundStyle(Theme.secondary)
-            } else if coach.thinking {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
-            } else {
-                Text(coach.turn.text)
-                if !coach.turn.steps.isEmpty { steps }
+    private var conversation: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(coach.messages) { message in bubble(message).id(message.id) }
+                    if voice.listening {
+                        Text(voice.heard.isEmpty ? "Listening…" : voice.heard)
+                            .foregroundStyle(Theme.secondary)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    if coach.thinking { ProgressView().padding(.vertical, 6).accessibilityLabel("Coach is thinking") }
+                    if let problem = voice.problem {
+                        Text(problem).font(.footnote).foregroundStyle(Theme.miss)
+                    }
+                    if voice.warming {
+                        Text("Getting the voice ready…").font(.footnote).foregroundStyle(Theme.secondary)
+                    }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .font(.body)
+                .padding(.horizontal, 20)
             }
-            if let problem = voice.problem {
-                Text(problem).font(.footnote).foregroundStyle(Theme.miss)
-            }
-            if voice.warming {
-                Text("Getting the voice ready…").font(.footnote).foregroundStyle(Theme.secondary)
-            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: coach.messages.last?.id) { follow(scroll) }
+            .onChange(of: busy) { follow(scroll) }
+            .onChange(of: typing) { follow(scroll) }
         }
-        .font(.body.weight(.medium))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
     }
 
-    private var steps: some View {
+    /// A long reply is read from its top, so that is what is brought into view.
+    private func follow(_ scroll: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            if !busy, let last = coach.messages.last, !last.mine, coach.messages.count > 1 {
+                scroll.scrollTo(last.id, anchor: .top)
+            } else if coach.messages.count > 1 || busy {
+                scroll.scrollTo("end", anchor: .bottom)
+            }
+        }
+    }
+
+    @ViewBuilder private func bubble(_ message: CoachMessage) -> some View {
+        if message.mine {
+            Text(message.text)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.ink, in: .rect(cornerRadius: 18))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 48)
+                .accessibilityLabel("You: \(message.text)")
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(message.text).textSelection(.enabled)
+                if !message.steps.isEmpty { steps(message.steps) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func steps(_ steps: [CoachStep]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(coach.turn.steps.enumerated()), id: \.offset) { number, step in
+            ForEach(Array(steps.enumerated()), id: \.offset) { number, step in
                 HStack(alignment: .top, spacing: 12) {
                     Text("\(number + 1)").font(.subheadline.bold())
                         .frame(width: 28, height: 28).background(Theme.ground, in: .circle)
@@ -89,8 +126,8 @@ struct CoachView: View {
     private var choices: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(coach.turn.choices, id: \.self) { choice in
-                    Button(choice) { ask(choice) }
+                ForEach(coach.choices, id: \.self) { choice in
+                    Button(choice) { ask(choice, suggested: true) }
                 }
                 Button("Show me a video", systemImage: "play.rectangle") { voice.cancel(); watching = true }
             }
@@ -105,7 +142,7 @@ struct CoachView: View {
 
     private var entry: some View {
         HStack(spacing: 8) {
-            TextField("Ask about your shooting", text: $draft)
+            TextField("Ask anything about basketball", text: $draft)
                 .focused($typing)
                 .submitLabel(.send)
                 .onSubmit(send)
@@ -117,7 +154,7 @@ struct CoachView: View {
                 round("arrow.up", "Send", action: send).disabled(busy)
             } else if voice.canListen {
                 round(voice.listening ? "stop.fill" : "mic.fill", voice.listening ? "Stop" : "Talk") {
-                    if voice.listening { voice.finish() } else { Task { await voice.listen(ask) } }
+                    if voice.listening { voice.finish() } else { Task { await voice.listen { ask($0) } } }
                 }
                 .disabled(coach.thinking)
             }
@@ -141,11 +178,11 @@ struct CoachView: View {
         ask(question)
     }
 
-    private func ask(_ question: String) {
+    private func ask(_ question: String, suggested: Bool = false) {
         voice.hush()
         Task {
-            await coach.ask(question)
-            if speaks { voice.say(coach.turn.text) }
+            await coach.ask(question, suggested: suggested)
+            if speaks { voice.say(coach.latest?.text ?? "") }
         }
     }
 }

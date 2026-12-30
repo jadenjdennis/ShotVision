@@ -1,12 +1,15 @@
 import AVFoundation
 import SwiftUI
 
-/// Four-page first-run guide. Skippable, and replayable from the session list.
+/// Five-page first-run guide. Skippable, and replayable from the session list.
 struct OnboardingView: View {
     let onDone: () -> Void
 
     @AppStorage("userName") private var name = ""
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
     @State private var page = 0
+    @State private var intelligence = Intelligence.current
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @FocusState private var typing: Bool
 
@@ -24,13 +27,14 @@ struct OnboardingView: View {
                          [("wand.and.stars", "The app looks for the painted key and draws it for you."),
                           ("circle", "Check the green lines and the two rim points, and drag any that are off."),
                           ("square.dashed", "If it can't find the lines, tap the four ends of the key, then the two sides of the rim.")]).tag(2)
-                    permission.tag(3)
+                    coach.tag(3)
+                    permission.tag(4)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 if !typing {
                     HStack(spacing: 24) {
                         HStack(spacing: 8) {
-                            ForEach(0..<4) { index in
+                            ForEach(0..<Self.pages) { index in
                                 Capsule()
                                     .fill(index == page ? Theme.accent : Theme.ink.opacity(0.18))
                                     .frame(width: index == page ? 20 : 8, height: 8)
@@ -38,7 +42,7 @@ struct OnboardingView: View {
                         }
                         .animation(.snappy, value: page)
                         .accessibilityElement()
-                        .accessibilityLabel("Page \(page + 1) of 4")
+                        .accessibilityLabel("Page \(page + 1) of \(Self.pages)")
                         Spacer()
                         Button(action: advance) { Text(actionTitle) }
                             .buttonStyle(PrimaryButtonStyle())
@@ -54,15 +58,20 @@ struct OnboardingView: View {
         }
         .foregroundStyle(Theme.ink)
         .onChange(of: page) { typing = false }
+        // They may be back from turning it on in Settings.
+        .onChange(of: phase) { if phase == .active { intelligence = .current } }
     }
 
+    private static let pages = 5
+
     private var actionTitle: String {
-        if page < 3 { return "Continue" }
+        if page == 3 && intelligence == .off { return "Not now" }
+        if page < Self.pages - 1 { return "Continue" }
         return camera == .notDetermined ? "Allow camera" : "Get started"
     }
 
     private func advance() {
-        if page < 3 {
+        if page < Self.pages - 1 {
             withAnimation { page += 1 }
         } else if camera == .notDetermined {
             Task {
@@ -91,6 +100,20 @@ struct OnboardingView: View {
                 .background(Theme.card, in: .capsule)
                 .shadow(color: Theme.ink.opacity(0.07), radius: 10, y: 4)
                 .frame(maxWidth: 320)
+        }
+    }
+
+    private var coach: some View {
+        columns(symbol: "apple.intelligence") {
+            Text(intelligence.title).font(.largeTitle.bold())
+            Text(intelligence.message).foregroundStyle(Theme.secondary)
+            if intelligence == .off {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                Text(Intelligence.steps).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
         }
     }
 

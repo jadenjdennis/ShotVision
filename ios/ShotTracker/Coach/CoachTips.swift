@@ -10,8 +10,8 @@ struct CoachTurn: Equatable {
     var choices: [String]
 }
 
-/// Answers the app works out itself, from the player's own numbers. The common questions are
-/// all here: a small model asked to make up a drill gives vague or senseless ones.
+/// Answers the app works out itself, from the player's own numbers. Used for the suggestions
+/// the player taps; their own words go to the model.
 enum CoachTips {
     static let workout = "Build me a workout", why = "Why that spot?", good = "What am I good at?"
     static let progress = "Am I improving?", more = "What else?", myForm = "How's my form?"
@@ -133,22 +133,33 @@ enum CoachTips {
                          choices: [workout, good, progress])
     }
 
-    static func unknown(_ p: PlayerProfile) -> CoachTurn {
-        CoachTurn(text: "I can't answer that one from your shots. Here's what I can help with.", choices: [workout, good, progress])
+    static func suggestion(_ question: String, _ p: PlayerProfile) -> CoachTurn? {
+        question == myForm ? form(question, p) : answer(question, p)
+    }
+
+    static func isAboutPractice(_ question: String) -> Bool {
+        question.lowercased().contains(/\b(shooting (?:workout|practice|plan|drills?)|(?:what|where) should i (?:work|practice|practise|focus|shoot)|next session|my workout|weakest|build me|workout for me)\b/)
+    }
+
+    static func workoutLines(_ p: PlayerProfile) -> [String] {
+        p.total.attempts > 0 ? plan(p).steps.map { "\($0.title). \($0.detail)" } : []
     }
 
     private static func sentence(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
-    // MARK: - Never left to the model
+    // MARK: - Injuries and form
 
     static func injury(_ question: String) -> CoachTurn? {
-        guard question.lowercased().contains(/\b(hurt|hurts|hurting|pain|painful|injur\w*|sprain\w*|dizzy|swollen|sore)\b/)
+        // "Does it hurt my shot?" is not about an injury.
+        let asked = question.lowercased().replacing(
+            /\bhurt(s|ing)?\s+(my|your|the|our)\s+(\w+\s+)?(shot|shots|shooting|percentage|accuracy|game|form|chances|team|score|stats)\b/, with: "")
+        guard asked.contains(/\b(hurt|hurts|hurting|pain|painful|injur\w*|sprain\w*|dizzy|swollen|sore)\b/)
         else { return nil }
         return CoachTurn(text: "Stop shooting for now and rest. If it doesn't ease or it's bad, see a doctor or trainer before you play again.",
                          choices: [])
     }
 
-    /// Answered here, never by the model, whose own technique advice is not reliable.
+    /// What was measured, for the "How's my form?" suggestion.
     static func form(_ question: String, _ p: PlayerProfile) -> CoachTurn? {
         let asked = question.lowercased()
         guard asked.contains(/\b(form|elbow|wrist|knees?|arms?|hands?|feet|footwork|release|stance|follow.through)\b/)
