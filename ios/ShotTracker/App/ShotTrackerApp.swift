@@ -7,6 +7,6 @@ struct ShotTrackerApp: App {
 
     var body: some Scene {
         WindowGroup { RootView() }
-            .modelContainer(for: SessionRecord.self)
+            .modelContainer(for: [SessionRecord.self, ChatRecord.self])
     }
 }

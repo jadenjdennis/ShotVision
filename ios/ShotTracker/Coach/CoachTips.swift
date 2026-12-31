@@ -1,6 +1,6 @@
 import Foundation
 
-struct CoachStep: Equatable {
+struct CoachStep: Equatable, Codable {
     let title, detail: String
 }
 

@@ -1,4 +1,5 @@
 import FoundationModels
+import SwiftData
 import XCTest
 @testable import ShotTracker
 
@@ -151,6 +152,54 @@ final class CoachTests: XCTestCase {
     func testSetupAlwaysSaysNothingGoesToTheCloud() {
         for state in Intelligence.allCases { XCTAssertTrue(state.message.contains("to the cloud"), state.title) }
         XCTAssertTrue(Intelligence.off.title.hasSuffix("?"))
+    }
+
+    @MainActor
+    func testChatsAreSavedReopenedAndContinued() async throws {
+        let container = try ModelContainer(for: ChatRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext, keeper = ChatKeeper(context)
+        let brain = FakeBrain(["Bend your knees.", "Three times a week."])
+        let coach = Coach(profile: player, brain: brain, brainProblem: { nil })
+        coach.onChange = { keeper.save($0) }
+        func chats() throws -> [ChatRecord] { try context.fetch(FetchDescriptor(sortBy: [SortDescriptor(\ChatRecord.updated)])) }
+        XCTAssertTrue(try chats().isEmpty)  // the opening line alone is not a chat
+
+        await coach.ask("Why is my shot flat?")
+        await coach.ask(CoachTips.workout, suggested: true)
+        let first = try XCTUnwrap(try chats().first)
+        XCTAssertEqual(first.title, "Why is my shot flat?")
+        XCTAssertEqual(first.messages, coach.messages)  // steps too
+
+        keeper.open(nil)
+        coach.startOver()
+        await coach.ask("My ankle hurts")
+        XCTAssertEqual(try chats().count, 2)
+
+        keeper.open(first)
+        coach.resume(first.messages)
+        await coach.ask("How often?")
+        XCTAssertEqual(try chats().count, 2)
+        XCTAssertEqual(first.messages.last?.text, "Three times a week.")
+        let history = await brain.seen.last!.history
+        XCTAssertTrue(history.contains { $0.text == "Bend your knees." })
+    }
+
+    /// Phones that already have the app hold a store with sessions and no chats.
+    @MainActor
+    func testAddingChatsKeepsExistingSessions() throws {
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).store")
+        do {
+            let old = try ModelContainer(for: SessionRecord.self, configurations: ModelConfiguration(url: url))
+            let session = SessionRecord(courtType: .nba, calibration: Data(), videoFile: "a.mov")
+            old.mainContext.insert(session)
+            session.shots = [ShotRecord(ShotEvent(releaseTime: 1, resolvedTime: 2, result: .make, confidence: 1, feet: nil))]
+            try old.mainContext.save()
+        }
+        let new = try ModelContainer(for: SessionRecord.self, ChatRecord.self, configurations: ModelConfiguration(url: url))
+        XCTAssertEqual(try new.mainContext.fetch(FetchDescriptor<SessionRecord>()).first?.shots.count, 1)
+        new.mainContext.insert(ChatRecord([CoachMessage(mine: true, text: "Hi")]))
+        try new.mainContext.save()
+        XCTAssertEqual(try new.mainContext.fetchCount(FetchDescriptor<ChatRecord>()), 1)
     }
 
     @MainActor

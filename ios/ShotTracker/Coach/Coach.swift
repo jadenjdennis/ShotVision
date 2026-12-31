@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import os
 
-struct CoachMessage: Identifiable, Equatable, Sendable {
+struct CoachMessage: Identifiable, Equatable, Codable, Sendable {
     var id = UUID()
     let mine: Bool  // said by the player
     let text: String
@@ -17,6 +17,8 @@ final class Coach {
     private(set) var choices: [String] = []
     private(set) var thinking = false
     let profile: PlayerProfile
+    /// Called with the whole conversation whenever something is said.
+    @ObservationIgnored var onChange: (([CoachMessage]) -> Void)?
 
     @ObservationIgnored private let brain: any CoachBrain
     @ObservationIgnored private let brainProblem: () -> String?
@@ -53,6 +55,7 @@ final class Coach {
         guard !question.isEmpty, !thinking else { return }
         let history = Self.recent(messages)
         messages.append(CoachMessage(mine: true, text: question))
+        onChange?(messages)
         if let fixed = CoachTips.injury(question) ?? (suggested ? CoachTips.suggestion(question, profile) : nil) {
             add(fixed)
             return
@@ -72,6 +75,7 @@ final class Coach {
     private func add(_ turn: CoachTurn) {
         messages.append(CoachMessage(mine: false, text: turn.text, steps: turn.steps))
         choices = turn.choices
+        onChange?(messages)
     }
 
     private func answer(_ question: String, _ history: [CoachMessage]) async -> String? {

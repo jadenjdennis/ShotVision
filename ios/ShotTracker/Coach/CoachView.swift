@@ -5,11 +5,14 @@ struct CoachView: View {
     @State private var coach: Coach
     @State private var voice = CoachVoice()
     @State private var watching = false
+    @State private var browsing = false
+    @State private var keeper: ChatKeeper?
     @State private var draft = ""
     @State private var height = PresentationDetent.medium
     @FocusState private var typing: Bool
     @AppStorage("coachSpeaks") private var speaks = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
 
     init(profile: PlayerProfile) { _coach = State(initialValue: Coach(profile: profile)) }
 
@@ -35,15 +38,43 @@ struct CoachView: View {
                         if speaks { voice.say(coach.latest?.text ?? "") } else { voice.hush() }
                     }
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Chats", systemImage: "clock.arrow.circlepath") { voice.cancel(); browsing = true }
+                        .disabled(busy)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New chat", systemImage: "square.and.pencil", action: startOver)
+                        .disabled(busy || !coach.messages.contains(where: \.mine))
+                }
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
+            }
+            .navigationDestination(isPresented: $browsing) {
+                ChatsView(onOpen: reopen, onDelete: { if $0 === keeper?.chat { startOver() } })
             }
             .navigationDestination(isPresented: $watching) { VideosView(topic: coach.profile.topic) }
         }
         .presentationDetents([.medium, .large], selection: $height)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .onChange(of: typing) { if typing { height = .large } }  // room for the keyboard
-        .onAppear { if speaks { voice.say(coach.latest?.text ?? "") } }
+        .onAppear {
+            guard keeper == nil else { return }  // back from another page
+            let made = ChatKeeper(context)
+            keeper = made
+            coach.onChange = { made.save($0) }
+            if speaks { voice.say(coach.latest?.text ?? "") } }
         .onDisappear { voice.cancel() }
+    }
+
+    private func startOver() {
+        voice.cancel()
+        keeper?.open(nil)
+        coach.startOver()
+    }
+
+    private func reopen(_ chat: ChatRecord) {
+        keeper?.open(chat)
+        coach.resume(chat.messages)
+        browsing = false
     }
 
     private var conversation: some View {
