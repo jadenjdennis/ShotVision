@@ -24,13 +24,15 @@ final class Coach {
     @ObservationIgnored private let brainProblem: () -> String?
     /// What is happening right now, during a session. Read again for every question.
     @ObservationIgnored private let now: () -> [String]
+    @ObservationIgnored private let wordLimit: Int
     @ObservationIgnored private var conversation = UUID()
     private static let log = Logger(subsystem: "ShotTracker", category: "coach")
 
     init(profile: PlayerProfile, brain: any CoachBrain = OnDeviceBrain(),
          brainProblem: @escaping () -> String? = { OnDeviceBrain.problem },
-         now: @escaping () -> [String] = { [] }) {
+         wordLimit: Int = CoachGuard.wordLimit, now: @escaping () -> [String] = { [] }) {
         (self.profile, self.brain, self.brainProblem, self.now) = (profile, brain, brainProblem, now)
+        self.wordLimit = wordLimit
         startOver()
     }
 
@@ -86,7 +88,7 @@ final class Coach {
         let notes = CoachNotes.matching(question + " " + before)
         let instructions = Self.instructions(personal ? facts : nil,
                                              workout: practice ? CoachTips.workoutLines(profile) : [],
-                                             notes: notes)
+                                             notes: notes, words: wordLimit - 10)
         // Numbers the player brought up are theirs to have repeated.
         let known = (facts + CoachTips.workoutLines(profile) + history.filter(\.mine).map(\.text) + [question]).joined(separator: "\n")
         var partial: String?
@@ -95,15 +97,15 @@ final class Coach {
             do {
                 let raw = CoachGuard.plain(try await brain.reply(to: question, instructions: instructions, history: past))
                 let safe = CoachGuard.withoutInventedStats(raw, known: known)
-                if safe.count == raw.count, !raw.isEmpty { return CoachGuard.short(raw) }
+                if safe.count == raw.count, !raw.isEmpty { return CoachGuard.short(raw, limit: wordLimit) }
                 Self.log.notice("Reply had shooting figures the app never counted")
-                if partial == nil, !safe.isEmpty { partial = CoachGuard.short(safe) }
+                if partial == nil, !safe.isEmpty { partial = CoachGuard.short(safe, limit: wordLimit) }
             } catch {
                 Self.log.notice("Model gave no reply: \(String(describing: error), privacy: .public)")
             }
         }
         // The model gave nothing usable, or its safety check refused. What the app knows is better than nothing.
-        return partial ?? (personal || practice ? CoachTips.answer(question, profile)?.text : nil) ?? notes.first.map(CoachNotes.spoken)
+        return partial ?? (personal || practice ? CoachTips.answer(question, profile)?.text : nil) ?? notes.first.map { CoachGuard.short(CoachNotes.spoken($0), limit: wordLimit) }
     }
 
     nonisolated static func isFollowUp(_ question: String) -> Bool {
@@ -126,14 +128,14 @@ final class Coach {
     /// Whether the player's own numbers belong in the answer. With them always in view, the
     /// model works them into everything.
     nonisolated static func isPersonal(_ question: String) -> Bool {
-        question.lowercased().contains(/\b(am i|do i|did i|have i|was i|should i (?:shoot|work|practice|practise|focus|take)|my (?:\w+ )?(?:shot|shots|shooting|percentages?|stats?|numbers|threes|3s|midrange|layups|spots?|sessions?|weakness\w*|strengths?|progress|form|elbow|knees?|streak)|i(?:'m| am) (?:shooting|making|missing|hitting)|for me|doing)\b/)
+        question.lowercased().contains(/\b(am i|do i|did i|have i|was i|should i (?:shoot|work|practice|practise|focus|take)|my (?:\w+ )?(?:shot|shots|shooting|percentages?|stats?|numbers|threes|3s|midrange|layups|spots?|sessions?|weakness\w*|strengths?|progress|form|elbow|knees?|streak)|i(?:'m| am) (?:shooting|making|missing|hitting)|for me|doing|change|so far|today|this session|last (?:\w+ )?shots?)\b/)
     }
 
     /// `facts` is nil when the question is not about the player's own shooting.
-    nonisolated static func instructions(_ facts: [String]?, workout: [String] = [], notes: [String] = []) -> String {
+    nonisolated static func instructions(_ facts: [String]?, workout: [String] = [], notes: [String] = [], words: Int = 80) -> String {
         var parts = ["""
             You are a warm, direct, experienced basketball coach talking with a player. Answer their exact question in the \
-            first sentence, then add the one or two details that help most. Use plain spoken sentences, at most 80 words, \
+            first sentence, then add the one or two details that help most. Use plain spoken sentences, at most \(words) words, \
             with no lists or headings. Do not introduce yourself, and do not repeat what you already said.
             Anything a player might ask is welcome: technique, drills, rules, tactics, fitness, food, nerves, pros and history. \
             Only if a question has nothing to do with sport, such as homework, say in one friendly sentence that you stick to basketball.

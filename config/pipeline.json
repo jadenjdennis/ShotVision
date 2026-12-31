@@ -116,5 +116,13 @@
     "min_shots": 7,
     "min_t": 3.0,
     "max_gap_deg": 12
+  },
+  "live_coach": {
+    "min_gap_s": 25,
+    "streak": 3,
+    "cold": 4,
+    "drop": 0.25,
+    "spot_shots": 8,
+    "tally": 25
   }
 }

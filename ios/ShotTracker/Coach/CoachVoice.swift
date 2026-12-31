@@ -12,6 +12,8 @@ final class CoachVoice {
     /// True while the natural voice loads, which is slow the first time.
     private(set) var warming = false
 
+    private(set) var speaking = false
+
     @ObservationIgnored private let speaker = AVSpeechSynthesizer()
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private var speech: Task<Void, Never>?
@@ -25,11 +27,13 @@ final class CoachVoice {
     /// Without on-device recognition the audio would go to Apple, so there is no microphone then.
     var canListen: Bool { recognizer?.supportsOnDeviceRecognition ?? false }
 
-    func say(_ text: String) {
+    /// `plainly` keeps to Apple's voice, which is light and safe while recording.
+    func say(_ text: String, plainly: Bool = false) {
         hush()
+        speaking = true
         speech = Task {
             var left = Self.sentences(text)
-            if NaturalVoice.isAvailable {
+            if !plainly, NaturalVoice.isAvailable {
                 warming = true
                 try? await NaturalVoice.shared.prepare()
                 warming = false
@@ -43,14 +47,17 @@ final class CoachVoice {
             }
             guard !Task.isCancelled else { return }
             if !left.isEmpty { await speakPlainly(left.joined(separator: " ")) }
-            if !Task.isCancelled { release() }
+            if !Task.isCancelled {
+                release()
+                speaking = false
+            }
         }
     }
 
     func hush() {
         speech?.cancel()
         speech = nil
-        warming = false
+        (warming, speaking) = (false, false)
         speaker.stopSpeaking(at: .immediate)
         if player != nil { release() }
     }

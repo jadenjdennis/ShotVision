@@ -3,6 +3,7 @@ import SwiftUI
 struct RecordingView: View {
     let runner: SessionRunner
     let camera: CameraController
+    let coachMode: CoachMode
     let saving: Bool
     let onStop: () -> Void
 
@@ -66,13 +67,44 @@ struct RecordingView: View {
                         .font(.subheadline.weight(.semibold))
                         .card(padding: 12)
                 }
-                Button(saving ? "Saving…" : "Stop", action: onStop)
-                    .buttonStyle(PrimaryButtonStyle(tint: Theme.miss))
-                    .frame(maxWidth: 200)
+                if let words = coachMode.voice.listening ? listening : coachMode.voice.problem ?? coachMode.caption {
+                    Text(words).font(.subheadline.weight(.medium)).lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .card(padding: 12)
+                        .frame(maxWidth: 520)
+                }
+                ZStack {
+                    Button(saving ? "Saving…" : "Stop", action: onStop)
+                        .buttonStyle(PrimaryButtonStyle(tint: Theme.miss))
+                        .frame(maxWidth: 200)
+                        .disabled(saving)
+                    HStack(spacing: 12) {
+                        Spacer()
+                        if coachMode.on, coachMode.voice.canListen {
+                            Button(action: coachMode.talk) {
+                                CircleIcon(symbol: coachMode.voice.listening ? "stop.fill" : "mic.fill",
+                                           fill: coachMode.voice.listening ? Theme.accent : Theme.ink, tint: .white)
+                            }
+                            .disabled(coachMode.coach.thinking)
+                            .accessibilityLabel(coachMode.voice.listening ? "Stop listening" : "Ask the coach")
+                        }
+                        Button { coachMode.turn(!coachMode.on) } label: {
+                            Label(coachMode.on ? "Coach on" : "Coach off",
+                                  systemImage: coachMode.on ? "speaker.wave.2.fill" : "speaker.slash")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .background(Theme.card, in: .capsule)
+                        }
+                    }
                     .disabled(saving)
+                }
             }
             .padding()
             .foregroundStyle(Theme.ink)
         }
+        .onChange(of: live.shots.count) { coachMode.saw(live.shots, at: live.elapsed) }
     }
+
+    private var listening: String { coachMode.voice.heard.isEmpty ? "Listening…" : coachMode.voice.heard }
 }

@@ -16,6 +16,8 @@ struct SessionFlowView: View {
     @State private var saving = false
     @State private var sideways = false
     @State private var nothingDetected = false
+    @State private var coachMode: CoachMode?
+    @AppStorage(CoachMode.key) private var coached = false
 
     private let config = PipelineConfig.bundled()
 
@@ -49,8 +51,8 @@ struct SessionFlowView: View {
     private var cameraScreens: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let runner {
-                RecordingView(runner: runner, camera: camera, saving: saving, onStop: finish)
+            if let runner, let coachMode {
+                RecordingView(runner: runner, camera: camera, coachMode: coachMode, saving: saving, onStop: finish)
             } else if let frozen, let reference {
                 CalibrationView(image: frozen, courtType: courtType, buffer: reference,
                                 snapSettings: config.snap,
@@ -64,6 +66,7 @@ struct SessionFlowView: View {
             do { try await camera.start() } catch { self.error = error.localizedDescription }
         }
         .onDisappear {
+            coachMode?.quiet()
             camera.onFrame = nil
             camera.stop()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -77,9 +80,18 @@ struct SessionFlowView: View {
         ZStack {
             CameraPreview(session: camera.session).ignoresSafeArea()
             VStack {
-                Text(error ?? "Landscape, propped and still. Fit the hoop and the whole three-point arc in frame.")
-                    .font(.subheadline.weight(.medium))
-                    .card(padding: 12)
+                HStack(alignment: .top) {
+                    Text(error ?? "Landscape, propped and still. Fit the hoop and the whole three-point arc in frame.")
+                        .font(.subheadline.weight(.medium))
+                        .card(padding: 12)
+                    Spacer()
+                    Toggle("Coach mode", isOn: $coached)
+                        .font(.subheadline.weight(.semibold))
+                        .tint(Theme.accent)
+                        .fixedSize()
+                        .card(padding: 12)
+                        .accessibilityHint("The coach speaks between shots when something matters")
+                }
                 Spacer()
                 HStack {
                     Button("Cancel") { dismiss() }.buttonStyle(SecondaryButtonStyle())
@@ -115,13 +127,18 @@ struct SessionFlowView: View {
             return
         }
         UIApplication.shared.isIdleTimerDisabled = true
+        let sessions = (try? context.fetch(FetchDescriptor<SessionRecord>())) ?? []
+        let mode = CoachMode(profile: PlayerProfile(records: sessions), config: config, context: context)
+        coachMode = mode
         made.start()
         runner = made
+        mode.turn(coached)
     }
 
     private func finish() {
         guard let runner, !saving else { return }
         saving = true
+        coachMode?.quiet()
         // Lets the video finish writing if the app is going to the background.
         let background = UIApplication.shared.beginBackgroundTask()
         Task {

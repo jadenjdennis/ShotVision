@@ -46,6 +46,12 @@ struct PipelineConfig: Decodable {
         let min_shots: Int
     }
 
+    /// When the coach speaks during a session.
+    struct LiveCoachSettings: Decodable {
+        let min_gap_s, drop: Double
+        let streak, cold, spot_shots, tally: Int
+    }
+
     let court: CourtSettings
     let detector: DetectorSettings
     let tracker: TrackerSettings
@@ -54,6 +60,7 @@ struct PipelineConfig: Decodable {
     let snap: SnapSettings
     let insights: InsightSettings
     let form: FormSettings
+    let live_coach: LiveCoachSettings
 
     static func bundled() -> PipelineConfig {
         // A missing or bad config is a build error, not something to recover from.

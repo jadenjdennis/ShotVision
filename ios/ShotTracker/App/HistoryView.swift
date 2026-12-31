@@ -65,7 +65,7 @@ struct HistoryView: View {
             }
             .fullScreenCover(isPresented: $recording) { SessionFlowView() }
             .sheet(isPresented: $coaching) { CoachView(profile: PlayerProfile(records: sessions)) }
-            // The coach never talks over a recording.
+            // During a session the coach is on the recording screen instead.
             .onChange(of: recording) { if recording { coaching = false } }
             .confirmationDialog("Clear all sessions?", isPresented: $confirmingClear,
                                 titleVisibility: .visible) {
